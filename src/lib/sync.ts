@@ -1,6 +1,7 @@
 "use client";
 
-import { db, type Review } from "./db";
+import { db, type DayLog, type Review } from "./db";
+import { isNewer } from "./srs";
 
 export interface GradeEvent {
   clientId: string;
@@ -12,75 +13,141 @@ export interface GradeEvent {
 }
 
 let flushing = false;
+let backoffMs = 0;
+let nextRetryAt = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** 推送 outbox 中的打分明细与记忆状态；失败保留待下次重试 */
+function scheduleRetry() {
+  backoffMs = backoffMs ? Math.min(backoffMs * 2, 60000) : 5000;
+  nextRetryAt = Date.now() + backoffMs;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => void flushOutbox(), backoffMs);
+}
+
+/** 推送 outbox（events + reviews + days），500 一批循环排空；失败指数退避 */
 export async function flushOutbox() {
   if (flushing) return;
   if (typeof navigator !== "undefined" && !navigator.onLine) return;
+  if (Date.now() < nextRetryAt) return;
   flushing = true;
   try {
-    const items = await db.outbox.limit(500).toArray();
-    if (!items.length) return;
-    const res = await fetch("/api/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        events: items.map((i) => i.event),
-        reviews: items.map((i) => i.review),
-      }),
-    });
-    if (res.ok) {
+    for (;;) {
+      const items = await db.outbox.limit(500).toArray();
+      if (!items.length) break;
+      const res = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          events: items.map((i) => i.event),
+          reviews: items.map((i) => i.review),
+          days: items.map((i) => i.day),
+        }),
+      });
+      if (!res.ok) {
+        if (res.status === 401) return; // 未登录：游客模式，保留队列
+        scheduleRetry();
+        return;
+      }
       await db.outbox.bulkDelete(items.map((i) => i.id!));
+      await db.kv.put({ key: "lastSyncAt", value: Date.now() });
     }
+    backoffMs = 0;
+    nextRetryAt = 0;
   } catch {
-    // 离线或服务器不可达：保留 outbox
+    scheduleRetry();
   } finally {
     flushing = false;
   }
 }
 
-export async function enqueueGrade(event: GradeEvent, review: Review) {
-  await db.outbox.add({ event, review });
+export async function enqueueGrade(event: GradeEvent, review: Review, day: DayLog) {
+  await db.outbox.add({ event, review, day });
   void flushOutbox();
 }
 
-/** 拉取服务端记忆状态，按 last 时间戳合并（新者胜） */
+/** 拉取服务端副本，按统一 LWW 规则合并进本地真值 */
 export async function pullAndMerge() {
   const res = await fetch("/api/sync");
   if (!res.ok) return;
-  const { reviews } = (await res.json()) as { reviews: Review[] };
-  await db.transaction("rw", db.reviews, async () => {
+  const { reviews, days } = (await res.json()) as { reviews: Review[]; days: DayLog[] };
+  await db.transaction("rw", db.reviews, db.days, async () => {
     for (const r of reviews) {
       const local = await db.reviews.get(r.word);
-      if (!local || r.last > local.last) await db.reviews.put(r);
+      if (!local || isNewer(r, local)) await db.reviews.put(r);
     }
+    for (const d of days ?? []) {
+      const local = await db.days.get([d.date, d.device]);
+      if (!local || d.reviewed > local.reviewed || d.learned > local.learned) {
+        await db.days.put({
+          date: d.date,
+          device: d.device,
+          reviewed: Math.max(d.reviewed, local?.reviewed ?? 0),
+          learned: Math.max(d.learned, local?.learned ?? 0),
+        });
+      }
+    }
+  });
+  await db.kv.put({ key: "lastSyncAt", value: Date.now() });
+}
+
+/** 清空本机学习数据（切换账号时用） */
+export async function clearLocalStudyData() {
+  await db.transaction("rw", db.reviews, db.days, db.outbox, async () => {
+    await db.reviews.clear();
+    await db.days.clear();
+    await db.outbox.clear();
   });
 }
 
-/** 登录后引导：首次上传本地进度 → 拉取合并 → 补传 outbox */
-export async function syncBootstrap(userId: string) {
+/**
+ * 登录后引导。
+ * 返回 "switched" 表示检测到账号切换，需 UI 确认后清本地再拉取；
+ * 否则完成：首登上传本地 → 拉取合并 → 排空 outbox。
+ */
+export async function syncBootstrap(userId: string): Promise<"ok" | "switched"> {
+  const lastUser = await db.kv.get("lastUserId");
+  if (lastUser?.value && lastUser.value !== userId) return "switched";
   try {
     const flagKey = `migrated:${userId}`;
     const migrated = await db.kv.get(flagKey);
     if (!migrated) {
       const locals = await db.reviews.toArray();
-      if (locals.length) {
+      const localDays = await db.days.toArray();
+      if (locals.length || localDays.length) {
         const res = await fetch("/api/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ events: [], reviews: locals }),
+          body: JSON.stringify({ events: [], reviews: locals, days: localDays }),
         });
-        if (!res.ok) return;
+        if (!res.ok) return "ok";
       }
       await db.kv.put({ key: flagKey, value: true });
     }
+    await db.kv.put({ key: "lastUserId", value: userId });
     await pullAndMerge();
     await flushOutbox();
   } catch {
-    // 下次会话再试
+    // 离线：下次再试
   }
+  return "ok";
+}
+
+/** 账号切换确认后：清本地 → 记录新账号 → 拉取云端 */
+export async function confirmAccountSwitch(userId: string) {
+  await clearLocalStudyData();
+  await db.kv.put({ key: "lastUserId", value: userId });
+  await pullAndMerge();
+  await flushOutbox();
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("online", () => void flushOutbox());
+  window.addEventListener("online", () => {
+    backoffMs = 0;
+    nextRetryAt = 0;
+    void flushOutbox();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void flushOutbox();
+  });
+  setInterval(() => void flushOutbox(), 60000);
 }

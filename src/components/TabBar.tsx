@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, CalendarCheck, TrendingUp } from "lucide-react";
-import { useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 const tabs = [
@@ -14,8 +13,7 @@ const tabs = [
 
 export function TabBar() {
   const pathname = usePathname();
-  const { data: session } = useSession();
-  if (pathname.startsWith("/learn") || !session) return null;
+  if (pathname.startsWith("/learn") || pathname === "/auth") return null;
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/90 backdrop-blur pb-safe">
       <div className="mx-auto flex max-w-md items-stretch">

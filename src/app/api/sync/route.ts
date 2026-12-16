@@ -2,13 +2,20 @@ import { getSessionUser } from "@/lib/auth";
 import { sqlite } from "@/lib/server-db";
 import { NextRequest, NextResponse } from "next/server";
 
+/**
+ * local-first 同步中继：服务端不是权威源，
+ * 与客户端使用同一条 LWW 收敛规则（last 新者胜，同时间戳比 deviceId）。
+ */
 export async function GET(req: NextRequest) {
   const user = await getSessionUser(req);
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const reviews = sqlite
-    .prepare("SELECT word,ease,interval,due,reps,lapses,last FROM reviews WHERE userId=?")
+    .prepare("SELECT word,ease,interval,due,reps,lapses,last,device FROM reviews WHERE userId=?")
     .all(user.id);
-  return NextResponse.json({ reviews });
+  const days = sqlite
+    .prepare("SELECT date,deviceId as device,reviewed,learned FROM daily_stats WHERE userId=?")
+    .all(user.id);
+  return NextResponse.json({ reviews, days });
 }
 
 export async function POST(req: NextRequest) {
@@ -32,25 +39,49 @@ export async function POST(req: NextRequest) {
     reps: number;
     lapses: number;
     last: number;
+    device?: string;
   }[] = body.reviews ?? [];
+  const days: { date: string; device: string; reviewed: number; learned: number }[] =
+    body.days ?? [];
 
   const insertEvent = sqlite.prepare(
     "INSERT OR IGNORE INTO review_events(userId,clientId,word,quality,mode,isNew,ts) VALUES(?,?,?,?,?,?,?)"
   );
   const upsertReview = sqlite.prepare(`
-    INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last)
-    VALUES(?,?,?,?,?,?,?,?)
+    INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last,device)
+    VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(userId,word) DO UPDATE SET
       ease=excluded.ease, interval=excluded.interval, due=excluded.due,
-      reps=excluded.reps, lapses=excluded.lapses, last=excluded.last
-    WHERE excluded.last >= reviews.last
+      reps=excluded.reps, lapses=excluded.lapses, last=excluded.last, device=excluded.device
+    WHERE excluded.last > reviews.last
+       OR (excluded.last = reviews.last AND excluded.device > reviews.device)
+  `);
+  const upsertDay = sqlite.prepare(`
+    INSERT INTO daily_stats(userId,date,deviceId,reviewed,learned,updatedAt)
+    VALUES(?,?,?,?,?,?)
+    ON CONFLICT(userId,date,deviceId) DO UPDATE SET
+      reviewed=max(reviewed,excluded.reviewed),
+      learned=max(learned,excluded.learned),
+      updatedAt=excluded.updatedAt
   `);
 
+  const now = Date.now();
   sqlite.transaction(() => {
     for (const e of events)
       insertEvent.run(user.id, e.clientId, e.word, e.quality, e.mode, e.isNew ? 1 : 0, e.ts);
     for (const r of reviews)
-      upsertReview.run(user.id, r.word, r.ease, r.interval, r.due, r.reps, r.lapses, r.last);
+      upsertReview.run(
+        user.id,
+        r.word,
+        r.ease,
+        r.interval,
+        r.due,
+        r.reps,
+        r.lapses,
+        r.last,
+        r.device ?? ""
+      );
+    for (const d of days) upsertDay.run(user.id, d.date, d.device, d.reviewed, d.learned, now);
   })();
 
   return NextResponse.json({ ok: true });

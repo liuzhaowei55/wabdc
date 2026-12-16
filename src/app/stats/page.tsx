@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Flame } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
-import { db, todayKey } from "@/lib/db";
+import { aggregateDays, db, todayKey } from "@/lib/db";
 import { isMastered } from "@/lib/srs";
 import { streak } from "@/lib/study";
 import { LEVELS } from "@/lib/types";
@@ -24,14 +24,14 @@ export default function StatsPage() {
 
   const last14 = useMemo(() => {
     if (!mounted) return [];
-    const map = new Map(days.map((d) => [d.date, d.reviewed]));
+    const map = aggregateDays(days);
     const out: { label: string; count: number; today: boolean }[] = [];
     for (let i = 13; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
       out.push({
         label: String(d.getDate()),
-        count: map.get(todayKey(d)) ?? 0,
+        count: map.get(todayKey(d))?.reviewed ?? 0,
         today: i === 0,
       });
     }

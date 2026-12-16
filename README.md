@@ -4,21 +4,22 @@
 
 ## 功能
 
-- **账号**：邮箱密码注册/登录（better-auth），30 天会话；首个注册用户即管理员（或 .env 指定 `ADMIN_EMAIL`）
+- **账号**：邮箱密码注册/登录（better-auth），30 天会话；首个注册用户即管理员（或 .env 指定 `ADMIN_EMAIL`）；**登录可选**——游客可完整离线学习
+- **local-first**：IndexedDB 是本机真值，UI 永不等待网络；服务端仅为同步中继 + 统计汇聚。冲突按统一 LWW 规则收敛（last 新者胜，同时间戳比 deviceId）；review_events 追加幂等；每日统计按设备计数跨设备求和
+- **离线**：Service Worker 离线壳 + 词库缓存，冷启动离线可用；打分入 outbox，联网自动补传（指数退避）；游客数据首登自动归属账号
 - **今日任务**：到期复习 + 每日新词（5–50 可调），连续打卡统计
 - **闪卡学习**：认识 / 模糊 / 不认识三档打分，不认识的词会话内重排
 - **拼写测试**：听发音 + 看中文释义拼单词，自动纠错
 - **词库浏览**：4957 词，按 CEFR（A1–C1）筛选，支持英文/中文搜索，词条详情含英美音标、真人发音、英文释义、例句、中文释义
-- **统计**：已学/掌握/学习中、近 14 天复习量、各级别进度
-- **同步**：每次打分本地 IndexedDB + 服务端 SQLite 双写；离线进 outbox 联网补传；换设备登录自动恢复进度
+- **统计**：已学/掌握/学习中、近 14 天复习量（跨设备聚合）、各级别进度
 
 ## 后端
 
 - Next.js API Routes + better-sqlite3，数据库 `data/app.db`（WAL）
-- 表：`user/session/account/verification`（better-auth）+ `reviews`（每用户每词记忆状态）+ `review_events`（每次打分明细：单词/评分/模式/是否新词/时间戳，统计原料）
+- 表：`user/session/account/verification`（better-auth）+ `reviews`（每用户每词记忆状态，含 device）+ `review_events`（每次打分明细：单词/评分/模式/是否新词/时间戳，统计原料）+ `daily_stats`（按设备每日计数）
 - 接口：
-  - `POST /api/sync` 推送 `{events, reviews}`（clientId 幂等去重，last 新者胜）
-  - `GET /api/sync` 拉取当前用户记忆状态
+  - `POST /api/sync` 推送 `{events, reviews, days}`（events clientId 幂等；reviews 统一 LWW：last 新者胜、同时间戳比 deviceId；days 按设备取 max）
+  - `GET /api/sync` 拉取当前用户全部 reviews + days，客户端同规则合并
   - `GET /api/admin/stats` 管理员统计：用户数/总复习次数/活跃天数/近 14 天明细/高频错词 Top50/分用户汇总
 - 原始数据可直接 SQL 查询 `data/app.db`
 

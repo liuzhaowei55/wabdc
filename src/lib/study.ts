@@ -1,4 +1,5 @@
-import { db, todayKey, type DayLog, type Review } from "./db";
+import { aggregateDays, db, getTodayLog, todayKey, type DayLog, type Review } from "./db";
+import { getDeviceId } from "./device";
 import { schedule } from "./srs";
 import { enqueueGrade } from "./sync";
 import { levelRank, type Card } from "./types";
@@ -9,7 +10,7 @@ export interface QueueItem {
   isNew: boolean;
 }
 
-/** 组装今日学习队列：到期复习 + 每日新词 */
+/** 组装今日学习队列：到期复习 + 每日新词（新词配额跨设备合计） */
 export async function buildQueue(
   cards: Card[],
   dailyNew: number,
@@ -19,12 +20,9 @@ export async function buildQueue(
   const reviewMap = new Map(reviews.map((r) => [r.word, r]));
   const due = reviews.filter((r) => r.due <= now).sort((a, b) => a.due - b.due);
 
-  const today = (await db.days.get(todayKey())) ?? {
-    date: todayKey(),
-    reviewed: 0,
-    learned: 0,
-  };
-  const remainNew = Math.max(0, dailyNew - today.learned);
+  const days = await db.days.where("date").equals(todayKey()).toArray();
+  const learnedToday = days.reduce((s, d) => s + d.learned, 0);
+  const remainNew = Math.max(0, dailyNew - learnedToday);
   const fresh = cards
     .filter((c) => !reviewMap.has(c.word))
     .sort((a, b) => levelRank(a.level) - levelRank(b.level) || a.word.localeCompare(b.word))
@@ -40,25 +38,23 @@ export async function buildQueue(
   return queue;
 }
 
-/** 打分并落库（本地 + 服务端 outbox 双写，含当日统计） */
+/** 打分：本地先写（真值）→ outbox 异步同步 */
 export async function gradeWord(
   word: string,
   quality: 1 | 3 | 5,
   isNew: boolean,
   mode: "flash" | "spell" = "flash"
 ) {
+  const device = getDeviceId();
   const prev = await db.reviews.get(word);
-  const next = schedule(prev, word, quality);
+  const next: Review = { ...schedule(prev, word, quality), device };
   await db.reviews.put(next);
-  const key = todayKey();
-  const day: DayLog = (await db.days.get(key)) ?? {
-    date: key,
-    reviewed: 0,
-    learned: 0,
-  };
+
+  const day: DayLog = await getTodayLog();
   day.reviewed += 1;
   if (isNew && !prev) day.learned += 1;
   await db.days.put(day);
+
   await enqueueGrade(
     {
       clientId: crypto.randomUUID(),
@@ -68,17 +64,18 @@ export async function gradeWord(
       isNew: isNew && !prev,
       ts: Date.now(),
     },
-    next
+    next,
+    day
   );
 }
 
-/** 连续打卡天数（今天还没学则从昨天往前算） */
+/** 连续打卡天数（跨设备聚合；今天还没学则从昨天往前算） */
 export function streak(days: DayLog[], now = new Date()): number {
-  const map = new Map(days.map((d) => [d.date, d.reviewed]));
+  const map = aggregateDays(days);
   let n = 0;
   const d = new Date(now);
-  if (!map.get(todayKey(d))) d.setDate(d.getDate() - 1);
-  while ((map.get(todayKey(d)) ?? 0) > 0) {
+  if (!map.get(todayKey(d))?.reviewed) d.setDate(d.getDate() - 1);
+  while ((map.get(todayKey(d))?.reviewed ?? 0) > 0) {
     n++;
     d.setDate(d.getDate() - 1);
   }

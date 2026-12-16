@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,9 +118,17 @@ export default function AuthPage() {
         </Button>
       </form>
 
-      <p className="text-xs leading-relaxed text-muted-foreground/70">
-        首个注册账号即管理员。数据仅供个人学习统计使用。
-      </p>
+      <div className="space-y-3 text-center">
+        <Link
+          href="/"
+          className="inline-flex h-12 items-center rounded-full border border-border px-8 text-sm font-medium"
+        >
+          先不登录，本地使用
+        </Link>
+        <p className="text-xs leading-relaxed text-muted-foreground/70">
+          离线也能背单词，进度存本机；登录后自动同步。首个注册账号即管理员。
+        </p>
+      </div>
     </div>
   );
 }

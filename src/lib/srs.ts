@@ -17,6 +17,7 @@ export function schedule(
     reps: 0,
     lapses: 0,
     last: now,
+    device: "",
   };
 
   if (quality === 1) {
@@ -50,3 +51,9 @@ export function schedule(
 
 /** 掌握判定：间隔 ≥ 21 天 */
 export const isMastered = (r: Review) => r.interval >= 21;
+
+/** LWW 收敛规则（客户端与服务端一致）：last 新者胜，同时间戳比 deviceId */
+export function isNewer(a: Review, b: Review): boolean {
+  if (a.last !== b.last) return a.last > b.last;
+  return (a.device ?? "") > (b.device ?? "");
+}

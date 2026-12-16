@@ -34,7 +34,21 @@ function open(): Database.Database {
     );
     CREATE INDEX IF NOT EXISTS idx_events_user_ts ON review_events(userId, ts);
     CREATE INDEX IF NOT EXISTS idx_reviews_due ON reviews(userId, due);
+    CREATE TABLE IF NOT EXISTS daily_stats (
+      userId TEXT NOT NULL,
+      date TEXT NOT NULL,
+      deviceId TEXT NOT NULL,
+      reviewed INTEGER NOT NULL,
+      learned INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL,
+      PRIMARY KEY (userId, date, deviceId)
+    );
   `);
+  // local-first 迁移：reviews 增加 device 列（LWW tie-break）
+  const cols = db.prepare("PRAGMA table_info(reviews)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "device")) {
+    db.exec("ALTER TABLE reviews ADD COLUMN device TEXT NOT NULL DEFAULT ''");
+  }
   return db;
 }
 

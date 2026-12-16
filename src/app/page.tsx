@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Flame, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
+import { SyncStatus } from "@/components/SyncStatus";
 import { db, getDailyNew, setDailyNew, todayKey } from "@/lib/db";
 import { signOut, useSession } from "@/lib/auth-client";
 import { streak } from "@/lib/study";
@@ -23,14 +23,12 @@ import { useVocab } from "@/lib/vocab";
 export default function HomePage() {
   const { cards, meta, loading } = useVocab();
   const mounted = useMounted();
-  const router = useRouter();
   const { data: session } = useSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dailyNew, setDailyNewState] = useState(20);
 
   const reviews = useLiveQuery(() => db.reviews.toArray(), [], undefined);
   const days = useLiveQuery(() => db.days.toArray(), [], undefined);
-  const today = useLiveQuery(() => db.days.get(todayKey()), [], undefined);
 
   useEffect(() => {
     getDailyNew().then(setDailyNewState);
@@ -41,7 +39,13 @@ export default function HomePage() {
     [reviews, mounted]
   );
   const learnedTotal = reviews?.length ?? 0;
-  const newToday = today?.learned ?? 0;
+  const newToday = useMemo(
+    () =>
+      mounted
+        ? (days ?? []).filter((d) => d.date === todayKey()).reduce((s, d) => s + d.learned, 0)
+        : 0,
+    [days, mounted]
+  );
   const newRemain = Math.max(0, dailyNew - newToday);
   const newAvailable = Math.max(0, Math.min(newRemain, cards.length - learnedTotal));
   const taskTotal = dueCount + newAvailable;
@@ -103,6 +107,8 @@ export default function HomePage() {
         </div>
       )}
 
+      <SyncStatus />
+
       <div className="flex items-center justify-between border-t border-border pt-5 text-sm text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <Flame className="size-4" />
@@ -147,18 +153,29 @@ export default function HomePage() {
           <div className="flex items-center justify-between border-t border-border pt-4">
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">当前账号</p>
-              <p className="truncate text-sm font-medium">{session?.user.email}</p>
+              <p className="truncate text-sm font-medium">
+                {session?.user.email ?? "游客（未登录）"}
+              </p>
             </div>
-            <Button
-              variant="outline"
-              className="shrink-0 rounded-full"
-              onClick={async () => {
-                await signOut();
-                router.replace("/auth");
-              }}
-            >
-              退出登录
-            </Button>
+            {session ? (
+              <Button
+                variant="outline"
+                className="shrink-0 rounded-full"
+                onClick={async () => {
+                  await signOut();
+                  setSettingsOpen(false);
+                }}
+              >
+                退出登录
+              </Button>
+            ) : (
+              <Link
+                href="/auth"
+                className="shrink-0 rounded-full border border-border px-4 py-2 text-sm font-medium"
+              >
+                登录
+              </Link>
+            )}
           </div>
         </DialogContent>
       </Dialog>

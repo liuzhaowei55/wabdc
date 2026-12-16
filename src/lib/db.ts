@@ -1,4 +1,5 @@
 import { Dexie, type Table } from "dexie";
+import { getDeviceId } from "./device";
 
 export interface Review {
   word: string; // 主键
@@ -7,13 +8,15 @@ export interface Review {
   due: number; // 时间戳
   reps: number;
   lapses: number;
-  last: number;
+  last: number; // LWW 时间戳
+  device: string; // LWW tie-break
 }
 
 export interface DayLog {
   date: string; // YYYY-MM-DD
+  device: string; // 按设备计数，跨设备求和
   reviewed: number;
-  learned: number; // 当日新学
+  learned: number;
 }
 
 export interface Kv {
@@ -32,11 +35,12 @@ export interface OutboxItem {
     ts: number;
   };
   review: Review;
+  day: DayLog;
 }
 
 class VocabDB extends Dexie {
   reviews!: Table<Review, string>;
-  days!: Table<DayLog, string>;
+  days!: Table<DayLog, [string, string]>;
   kv!: Table<Kv, string>;
   outbox!: Table<OutboxItem, number>;
 
@@ -53,6 +57,29 @@ class VocabDB extends Dexie {
       kv: "&key",
       outbox: "++id",
     });
+    // local-first：days 改为 (date, device) 复合主键；review 增加 device
+    this.version(3)
+      .stores({
+        reviews: "&word, due",
+        days: "&[date+device], date",
+        kv: "&key",
+        outbox: "++id",
+      })
+      .upgrade(async (tx) => {
+        const device = getDeviceId();
+        await tx
+          .table("days")
+          .toCollection()
+          .modify((d) => {
+            d.device = device;
+          });
+        await tx
+          .table("reviews")
+          .toCollection()
+          .modify((r) => {
+            r.device = r.device ?? device;
+          });
+      });
   }
 }
 
@@ -72,4 +99,23 @@ export async function getDailyNew(): Promise<number> {
 
 export async function setDailyNew(n: number) {
   await db.kv.put({ key: "dailyNew", value: n });
+}
+
+/** 今日本设备计数行 */
+export async function getTodayLog(): Promise<DayLog> {
+  const device = getDeviceId();
+  const date = todayKey();
+  return (await db.days.get([date, device])) ?? { date, device, reviewed: 0, learned: 0 };
+}
+
+/** 按日期聚合（跨设备求和） */
+export function aggregateDays(days: DayLog[]): Map<string, { reviewed: number; learned: number }> {
+  const map = new Map<string, { reviewed: number; learned: number }>();
+  for (const d of days) {
+    const cur = map.get(d.date) ?? { reviewed: 0, learned: 0 };
+    cur.reviewed += d.reviewed;
+    cur.learned += d.learned;
+    map.set(d.date, cur);
+  }
+  return map;
 }

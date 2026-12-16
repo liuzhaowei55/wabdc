@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { VocabProvider } from "@/lib/vocab";
 import { TabBar } from "@/components/TabBar";
 import { AuthGuard } from "@/components/AuthGuard";
+import { SWRegister } from "@/components/SWRegister";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <AuthGuard>{children}</AuthGuard>
           </main>
           <TabBar />
+          <SWRegister />
         </VocabProvider>
       </body>
     </html>
