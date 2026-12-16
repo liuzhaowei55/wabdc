@@ -12,7 +12,8 @@
     "fmt:check": "oxfmt --check .",
     "db:migrate": "node --env-file-if-exists=data/.env --import tsx scripts/migrate.mts",
     "verify": "node scripts/verify.mjs",
-    "db:backup": "node scripts/backup.mjs"
+    "db:backup": "node scripts/backup.mjs",
+    "verify:migrate": "node --import tsx scripts/verify-migrations.mts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
