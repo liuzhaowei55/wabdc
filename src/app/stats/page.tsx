@@ -43,9 +43,7 @@ export default function StatsPage() {
     const learnedSet = new Set(reviews.map((r) => r.word));
     return LEVELS.map((l) => {
       const total = cards.filter((c) => c.level === l).length;
-      const done = cards.filter(
-        (c) => c.level === l && learnedSet.has(c.word)
-      ).length;
+      const done = cards.filter((c) => c.level === l && learnedSet.has(c.word)).length;
       return { level: l, total, done };
     });
   }, [cards, reviews]);
@@ -93,9 +91,7 @@ export default function StatsPage() {
                 }}
                 title={`${d.count} 次`}
               />
-              <span className="text-[9px] tabular-nums text-muted-foreground/70">
-                {d.label}
-              </span>
+              <span className="text-[9px] tabular-nums text-muted-foreground/70">{d.label}</span>
             </div>
           ))}
         </div>

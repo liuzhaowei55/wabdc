@@ -6,12 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt .",
+    "fmt:check": "oxfmt --check .",
     "db:migrate": "node --env-file=.env --import tsx scripts/migrate.mts",
     "verify": "node scripts/verify.mjs"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": ["better-sqlite3", "esbuild"]
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -37,12 +37,18 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "cheerio": "^1.2.0",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.1",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
     "playwright": "^1.66.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.29.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild"
+    ]
+  }
 }

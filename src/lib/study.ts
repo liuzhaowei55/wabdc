@@ -17,9 +17,7 @@ export async function buildQueue(
 ): Promise<QueueItem[]> {
   const reviews = await db.reviews.toArray();
   const reviewMap = new Map(reviews.map((r) => [r.word, r]));
-  const due = reviews
-    .filter((r) => r.due <= now)
-    .sort((a, b) => a.due - b.due);
+  const due = reviews.filter((r) => r.due <= now).sort((a, b) => a.due - b.due);
 
   const today = (await db.days.get(todayKey())) ?? {
     date: todayKey(),
@@ -29,9 +27,7 @@ export async function buildQueue(
   const remainNew = Math.max(0, dailyNew - today.learned);
   const fresh = cards
     .filter((c) => !reviewMap.has(c.word))
-    .sort(
-      (a, b) => levelRank(a.level) - levelRank(b.level) || a.word.localeCompare(b.word)
-    )
+    .sort((a, b) => levelRank(a.level) - levelRank(b.level) || a.word.localeCompare(b.word))
     .slice(0, remainNew);
 
   const byWord = new Map(cards.map((c) => [c.word, c]));

@@ -52,9 +52,7 @@ export default function AuthPage() {
         <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
           Oxford 3000 · 5000
         </p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">
-          牛津背单词
-        </h1>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">牛津背单词</h1>
         <p className="mt-3 text-sm text-muted-foreground">
           登录后学习进度自动云端同步，多设备不丢失。
         </p>
@@ -76,9 +74,7 @@ export default function AuthPage() {
             }}
             className={cn(
               "flex-1 rounded-full py-2 transition-colors",
-              tab === t
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground"
+              tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground"
             )}
           >
             {label}
@@ -116,11 +112,7 @@ export default function AuthPage() {
           autoComplete={tab === "login" ? "current-password" : "new-password"}
         />
         {error && <p className="px-2 text-sm text-destructive">{error}</p>}
-        <Button
-          type="submit"
-          disabled={busy}
-          className="h-13 w-full rounded-full text-base"
-        >
+        <Button type="submit" disabled={busy} className="h-13 w-full rounded-full text-base">
           {busy ? "请稍候…" : tab === "login" ? "登录" : "注册并开始"}
         </Button>
       </form>

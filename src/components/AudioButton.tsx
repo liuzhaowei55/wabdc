@@ -27,9 +27,7 @@ export function AudioButton({
         className
       )}
     >
-      <span className="font-semibold uppercase tracking-wide">
-        {accent === "uk" ? "英" : "美"}
-      </span>
+      <span className="font-semibold uppercase tracking-wide">{accent === "uk" ? "英" : "美"}</span>
       <Volume2 className="size-3.5" />
     </button>
   );

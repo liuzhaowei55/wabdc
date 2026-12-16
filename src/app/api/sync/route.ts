@@ -17,12 +17,21 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const events: {
-    clientId: string; word: string; quality: number;
-    mode: string; isNew: boolean; ts: number;
+    clientId: string;
+    word: string;
+    quality: number;
+    mode: string;
+    isNew: boolean;
+    ts: number;
   }[] = body.events ?? [];
   const reviews: {
-    word: string; ease: number; interval: number;
-    due: number; reps: number; lapses: number; last: number;
+    word: string;
+    ease: number;
+    interval: number;
+    due: number;
+    reps: number;
+    lapses: number;
+    last: number;
   }[] = body.reviews ?? [];
 
   const insertEvent = sqlite.prepare(

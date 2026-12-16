@@ -5,12 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Search } from "lucide-react";
 import { WordDetail } from "@/components/WordDetail";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { db } from "@/lib/db";
 import { isMastered } from "@/lib/srs";
@@ -28,20 +23,14 @@ export default function ListPage() {
   const [selected, setSelected] = useState<Card | null>(null);
 
   const reviews = useLiveQuery(() => db.reviews.toArray(), [], []);
-  const reviewMap = useMemo(
-    () => new Map(reviews.map((r) => [r.word, r])),
-    [reviews]
-  );
+  const reviewMap = useMemo(() => new Map(reviews.map((r) => [r.word, r])), [reviews]);
 
   const filtered = useMemo(() => {
     const kw = q.trim().toLowerCase();
     return cards.filter((c) => {
       if (level !== "all" && c.level !== level) return false;
       if (!kw) return true;
-      return (
-        c.word.toLowerCase().includes(kw) ||
-        c.zh.some((z) => z.toLowerCase().includes(kw))
-      );
+      return c.word.toLowerCase().includes(kw) || c.zh.some((z) => z.toLowerCase().includes(kw));
     });
   }, [cards, q, level]);
 
@@ -107,9 +96,7 @@ export default function ListPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
                   <span className="text-[17px] font-medium">{c.word}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {c.phonUk}
-                  </span>
+                  <span className="truncate text-xs text-muted-foreground">{c.phonUk}</span>
                 </div>
                 <p className="mt-0.5 truncate text-sm text-muted-foreground">
                   {c.zh[0] ?? c.senses[0]?.def ?? ""}
@@ -124,10 +111,7 @@ export default function ListPage() {
                   aria-label={isMastered(r) ? "已掌握" : "学习中"}
                 />
               )}
-              <Badge
-                variant="secondary"
-                className="shrink-0 uppercase tabular-nums"
-              >
+              <Badge variant="secondary" className="shrink-0 uppercase tabular-nums">
                 {c.level}
               </Badge>
             </button>
@@ -145,10 +129,7 @@ export default function ListPage() {
         </button>
       )}
 
-      <Dialog
-        open={selected !== null}
-        onOpenChange={(open) => !open && setSelected(null)}
-      >
+      <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-3xl font-semibold tracking-tight">

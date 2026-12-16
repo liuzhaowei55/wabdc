@@ -12,10 +12,7 @@ function speak(word: string, accent: "uk" | "us") {
 }
 
 export function playWord(card: Card, accent: "uk" | "us" = "uk") {
-  const url =
-    accent === "uk"
-      ? (card.audioUk ?? card.audioUs)
-      : (card.audioUs ?? card.audioUk);
+  const url = accent === "uk" ? (card.audioUk ?? card.audioUs) : (card.audioUs ?? card.audioUk);
   if (!url) {
     speak(card.word, accent);
     return;

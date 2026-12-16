@@ -37,17 +37,13 @@ export default function HomePage() {
   }, []);
 
   const dueCount = useMemo(
-    () =>
-      mounted ? (reviews ?? []).filter((r) => r.due <= Date.now()).length : 0,
+    () => (mounted ? (reviews ?? []).filter((r) => r.due <= Date.now()).length : 0),
     [reviews, mounted]
   );
   const learnedTotal = reviews?.length ?? 0;
   const newToday = today?.learned ?? 0;
   const newRemain = Math.max(0, dailyNew - newToday);
-  const newAvailable = Math.max(
-    0,
-    Math.min(newRemain, cards.length - learnedTotal)
-  );
+  const newAvailable = Math.max(0, Math.min(newRemain, cards.length - learnedTotal));
   const taskTotal = dueCount + newAvailable;
   const streakDays = mounted ? streak(days ?? []) : 0;
 
@@ -66,9 +62,7 @@ export default function HomePage() {
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
             {dateLabel}
           </p>
-          <h1 className="mt-2 text-4xl font-semibold tracking-tight">
-            今日任务
-          </h1>
+          <h1 className="mt-2 text-4xl font-semibold tracking-tight">今日任务</h1>
         </div>
         <Button
           variant="ghost"
@@ -83,17 +77,13 @@ export default function HomePage() {
 
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl border border-border p-5">
-          <p className="text-xs uppercase tracking-widest text-muted-foreground">
-            待复习
-          </p>
+          <p className="text-xs uppercase tracking-widest text-muted-foreground">待复习</p>
           <p className="mt-2 text-4xl font-semibold tabular-nums">
             {loading || reviews === undefined ? "–" : dueCount}
           </p>
         </div>
         <div className="rounded-3xl border border-border p-5">
-          <p className="text-xs uppercase tracking-widest text-muted-foreground">
-            新词
-          </p>
+          <p className="text-xs uppercase tracking-widest text-muted-foreground">新词</p>
           <p className="mt-2 text-4xl font-semibold tabular-nums">
             {loading || reviews === undefined ? "–" : newAvailable}
           </p>
@@ -125,8 +115,8 @@ export default function HomePage() {
 
       {meta && (
         <p className="text-xs leading-relaxed text-muted-foreground/70">
-          词库：Oxford 3000/5000（{meta.words} 词）· 释义/音标/发音来自 Oxford
-          Learner&apos;s Dictionaries，中文释义来自 ECDICT。
+          词库：Oxford 3000/5000（{meta.words} 词）· 释义/音标/发音来自 Oxford Learner&apos;s
+          Dictionaries，中文释义来自 ECDICT。
         </p>
       )}
 
@@ -134,14 +124,10 @@ export default function HomePage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>学习设置</DialogTitle>
-            <DialogDescription>
-              每日新词数量（复习量由记忆曲线决定）
-            </DialogDescription>
+            <DialogDescription>每日新词数量（复习量由记忆曲线决定）</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <p className="text-center text-4xl font-semibold tabular-nums">
-              {dailyNew}
-            </p>
+            <p className="text-center text-4xl font-semibold tabular-nums">{dailyNew}</p>
             <Slider
               min={5}
               max={50}
@@ -161,9 +147,7 @@ export default function HomePage() {
           <div className="flex items-center justify-between border-t border-border pt-4">
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">当前账号</p>
-              <p className="truncate text-sm font-medium">
-                {session?.user.email}
-              </p>
+              <p className="truncate text-sm font-medium">{session?.user.email}</p>
             </div>
             <Button
               variant="outline"

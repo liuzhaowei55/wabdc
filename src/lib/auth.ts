@@ -31,8 +31,8 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
 export function isAdmin(user: SessionUser): boolean {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   if (adminEmail && user.email.toLowerCase() === adminEmail) return true;
-  const first = sqlite
-    .prepare("SELECT id FROM user ORDER BY createdAt ASC LIMIT 1")
-    .get() as { id: string } | undefined;
+  const first = sqlite.prepare("SELECT id FROM user ORDER BY createdAt ASC LIMIT 1").get() as
+    | { id: string }
+    | undefined;
   return first?.id === user.id;
 }

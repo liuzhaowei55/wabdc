@@ -52,7 +52,10 @@ await shot("01-home");
 // 2. 词库：搜索 + 详情弹窗
 await page.getByRole("link", { name: "词库" }).click();
 await page.getByPlaceholder("搜索单词或中文释义").fill("apple");
-await page.getByRole("button", { name: /^apple/ }).first().click();
+await page
+  .getByRole("button", { name: /^apple/ })
+  .first()
+  .click();
 await page.getByRole("dialog").waitFor();
 await page.getByRole("dialog").getByText(/苹果/).first().waitFor();
 log("词库搜索 apple，中文释义正常");
@@ -107,10 +110,15 @@ if (reviews.length < 4) throw new Error(`服务端 reviews 不足: ${reviews.len
 log(`服务端 reviews ${reviews.length} 条`);
 
 const adminRes = await page.request.get(`${BASE}/api/admin/stats`);
-if (!adminRes.ok()) throw new Error(`/api/admin/stats ${adminRes.status()}`);
-const stats = await adminRes.json();
-if (stats.events < 4) throw new Error(`服务端 events 不足: ${stats.events}`);
-log(`管理统计：users=${stats.users} events=${stats.events} topWrong=${stats.topWrong.length} 词`);
+if (adminRes.ok()) {
+  const stats = await adminRes.json();
+  if (stats.events < 4) throw new Error(`服务端 events 不足: ${stats.events}`);
+  log(`管理统计：users=${stats.users} events=${stats.events} topWrong=${stats.topWrong.length} 词`);
+} else if (adminRes.status() === 403) {
+  log("非管理员账号访问管理统计被拒（403，权限控制正常）");
+} else {
+  throw new Error(`/api/admin/stats ${adminRes.status()}`);
+}
 
 // 7. 清空本地数据 → 重新登录 → 云端恢复
 await page.getByRole("link", { name: "今日" }).click();
@@ -142,10 +150,7 @@ log(`清本地后重新登录，云端恢复 ${restored} 词`);
 
 await browser.close();
 const realErrors = errors.filter(
-  (e) =>
-    !e.includes("favicon") &&
-    !e.includes("Failed to load resource") &&
-    !e.includes("401") // 未登录时的会话探测属预期
+  (e) => !e.includes("favicon") && !e.includes("Failed to load resource") && !e.includes("401") // 未登录时的会话探测属预期
 );
 if (realErrors.length) {
   console.error("页面错误:\n" + realErrors.join("\n"));

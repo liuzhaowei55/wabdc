@@ -14,11 +14,9 @@ const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, "data");
 const CACHE_DIR = path.join(DATA_DIR, "cache");
 const OUT_DIR = path.join(ROOT, "public", "data");
-const LIST_URL =
-  "https://www.oxfordlearnersdictionaries.com/wordlists/oxford3000-5000";
+const LIST_URL = "https://www.oxfordlearnersdictionaries.com/wordlists/oxford3000-5000";
 const BASE = "https://www.oxfordlearnersdictionaries.com";
-const ECDICT_URL =
-  "https://raw.githubusercontent.com/skywind3000/ECDICT/master/ecdict.mini.csv";
+const ECDICT_URL = "https://raw.githubusercontent.com/skywind3000/ECDICT/master/ecdict.mini.csv";
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -224,8 +222,7 @@ async function main() {
 
   let done = 0;
   let failed = 0;
-  const saveCache = () =>
-    fs.writeFileSync(detailCachePath, JSON.stringify(details));
+  const saveCache = () => fs.writeFileSync(detailCachePath, JSON.stringify(details));
   const queue = [...pending];
   const t0 = Date.now();
 
@@ -244,9 +241,7 @@ async function main() {
       if (done % 100 === 0) {
         saveCache();
         const rate = done / ((Date.now() - t0) / 1000);
-        console.log(
-          `${done}/${pending.length} (${rate.toFixed(1)}/s, fail=${failed})`
-        );
+        console.log(`${done}/${pending.length} (${rate.toFixed(1)}/s, fail=${failed})`);
       }
       await sleep(DELAY_MS);
     }
@@ -271,14 +266,9 @@ async function main() {
     const levels3000 = arr.map((e) => e.ox3000).filter(Boolean) as string[];
     const levels5000 = arr.map((e) => e.ox5000).filter(Boolean) as string[];
     const pick = (ls: string[]) =>
-      ls.sort(
-        (a, b) => LEVEL_ORDER.indexOf(a) - LEVEL_ORDER.indexOf(b)
-      )[0];
+      ls.sort((a, b) => LEVEL_ORDER.indexOf(a) - LEVEL_ORDER.indexOf(b))[0];
     const level = levels3000.length ? pick(levels3000) : pick(levels5000);
-    const first = arr[0];
-    const fetched = arr
-      .map((e) => ({ e, d: details[e.href] }))
-      .filter((x) => x.d);
+    const fetched = arr.map((e) => ({ e, d: details[e.href] })).filter((x) => x.d);
     const phonUk = fetched.find((x) => x.d.phonUk)?.d.phonUk;
     const phonUs = fetched.find((x) => x.d.phonUs)?.d.phonUs;
     const senses: Card["senses"] = [];

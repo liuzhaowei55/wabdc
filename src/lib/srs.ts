@@ -31,10 +31,7 @@ export function schedule(
     };
   }
 
-  const ease = Math.max(
-    1.3,
-    r.ease + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02))
-  );
+  const ease = Math.max(1.3, r.ease + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)));
   let interval: number;
   if (r.reps === 0) interval = quality === 5 ? 1 : 1;
   else if (r.reps === 1) interval = quality === 5 ? 6 : 3;

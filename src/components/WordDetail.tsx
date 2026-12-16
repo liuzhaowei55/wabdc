@@ -13,9 +13,7 @@ export function WordDetail({ card }: { card: Card }) {
           <Badge variant="secondary" className="uppercase">
             {card.level}
           </Badge>
-          <Badge variant="outline">
-            {card.list === "3000" ? "Oxford 3000" : "Oxford 5000"}
-          </Badge>
+          <Badge variant="outline">{card.list === "3000" ? "Oxford 3000" : "Oxford 5000"}</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {card.phonUk && (
@@ -48,15 +46,11 @@ export function WordDetail({ card }: { card: Card }) {
           {card.senses.map((s, i) => (
             <div key={i} className="space-y-1">
               <p className="text-sm leading-relaxed">
-                <span className="mr-1.5 italic text-muted-foreground">
-                  {s.pos}
-                </span>
+                <span className="mr-1.5 italic text-muted-foreground">{s.pos}</span>
                 {s.def}
               </p>
               {s.x && (
-                <p className="text-sm italic leading-relaxed text-muted-foreground">
-                  “{s.x}”
-                </p>
+                <p className="text-sm italic leading-relaxed text-muted-foreground">“{s.x}”</p>
               )}
             </div>
           ))}

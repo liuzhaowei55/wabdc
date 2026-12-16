@@ -45,11 +45,11 @@ pnpm build && pnpm start
 
 ## 数据来源
 
-| 内容 | 来源 |
-| --- | --- |
+| 内容                                   | 来源                                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | 单词 / 词性 / CEFR 等级 / 英美发音 mp3 | [Oxford 3000 & 5000 官方词表](https://www.oxfordlearnersdictionaries.com/wordlists/oxford3000-5000) |
-| 英美音标 / 英文释义 / 例句 | Oxford Learner's Dictionaries 词条详情页 |
-| 中文释义 | [ECDICT](https://github.com/skywind3000/ECDICT)（开源，MIT） |
+| 英美音标 / 英文释义 / 例句             | Oxford Learner's Dictionaries 词条详情页                                                            |
+| 中文释义                               | [ECDICT](https://github.com/skywind3000/ECDICT)（开源，MIT）                                        |
 
 发音为牛津官网音频直链，离线或加载失败时回退浏览器 TTS。词库版权归牛津大学出版社所有，本项目仅供个人学习使用。
 

@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 type Mode = "flash" | "spell";
 
 export default function LearnPage() {
-  const { cards, loading } = useVocab();
+  const { cards, loading, byWord } = useVocab();
   const [items, setItems] = useState<QueueItem[] | null>(null);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -37,15 +37,15 @@ export default function LearnPage() {
   }, [loading, cards, items]);
 
   const item = items?.[idx];
+  const currentWord = item?.card.word;
 
-  // 拼写模式自动发音
+  // 拼写模式：换词或切入拼写时自动发音并聚焦输入框
   useEffect(() => {
-    if (item && mode === "spell" && !spellResult) {
-      playWord(item.card, "uk");
-      inputRef.current?.focus();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, mode]);
+    if (mode !== "spell" || !currentWord) return;
+    const c = byWord.get(currentWord);
+    if (c) playWord(c, "uk");
+    inputRef.current?.focus();
+  }, [currentWord, mode, byWord]);
 
   const advance = useCallback(() => {
     setIdx((i) => i + 1);
@@ -81,8 +81,7 @@ export default function LearnPage() {
 
   const onSpellCheck = async () => {
     if (!item || spellResult) return;
-    const ok =
-      spell.trim().toLowerCase() === item.card.word.trim().toLowerCase();
+    const ok = spell.trim().toLowerCase() === item.card.word.trim().toLowerCase();
     setSpellResult(ok ? "ok" : "bad");
     await applyGrade(ok ? 5 : 1);
   };
@@ -117,9 +116,7 @@ export default function LearnPage() {
           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
             Session Complete
           </p>
-          <h1 className="mt-3 text-4xl font-semibold tracking-tight">
-            学习完成
-          </h1>
+          <h1 className="mt-3 text-4xl font-semibold tracking-tight">学习完成</h1>
         </div>
         <div className="grid w-full grid-cols-3 gap-3 text-center">
           {[
@@ -181,9 +178,7 @@ export default function LearnPage() {
               }}
               className={cn(
                 "rounded-full px-4 py-1.5 transition-colors",
-                mode === m
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground"
+                mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground"
               )}
             >
               {label}
@@ -207,9 +202,7 @@ export default function LearnPage() {
                   </Badge>
                   {item.isNew && <Badge variant="outline">新词</Badge>}
                 </div>
-                <p className="text-5xl font-semibold tracking-tight">
-                  {card.word}
-                </p>
+                <p className="text-5xl font-semibold tracking-tight">{card.word}</p>
                 <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">
                   {card.phonUk && (
                     <span className="flex items-center gap-1.5">
@@ -224,15 +217,11 @@ export default function LearnPage() {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground/60">
-                  点击卡片查看释义
-                </p>
+                <p className="text-xs text-muted-foreground/60">点击卡片查看释义</p>
               </div>
             ) : (
               <div className="space-y-5">
-                <p className="text-3xl font-semibold tracking-tight">
-                  {card.word}
-                </p>
+                <p className="text-3xl font-semibold tracking-tight">{card.word}</p>
                 <WordDetail card={card} />
               </div>
             )}
@@ -253,18 +242,12 @@ export default function LearnPage() {
               >
                 模糊
               </Button>
-              <Button
-                className="h-13 rounded-full text-base"
-                onClick={() => onFlashGrade(5)}
-              >
+              <Button className="h-13 rounded-full text-base" onClick={() => onFlashGrade(5)}>
                 认识
               </Button>
             </div>
           ) : (
-            <Button
-              className="h-13 w-full rounded-full text-base"
-              onClick={() => setFlipped(true)}
-            >
+            <Button className="h-13 w-full rounded-full text-base" onClick={() => setFlipped(true)}>
               显示释义
             </Button>
           )}
@@ -323,9 +306,7 @@ export default function LearnPage() {
                 <p
                   className={cn(
                     "inline-flex items-center gap-2 text-sm font-medium",
-                    spellResult === "ok"
-                      ? "text-foreground"
-                      : "text-destructive"
+                    spellResult === "ok" ? "text-foreground" : "text-destructive"
                   )}
                 >
                   {spellResult === "ok" ? (
@@ -338,16 +319,9 @@ export default function LearnPage() {
                     </>
                   )}
                 </p>
-                <p className="text-4xl font-semibold tracking-tight">
-                  {card.word}
-                </p>
-                {card.phonUk && (
-                  <p className="text-sm text-muted-foreground">{card.phonUk}</p>
-                )}
-                <Button
-                  className="h-13 w-full rounded-full text-base"
-                  onClick={advance}
-                >
+                <p className="text-4xl font-semibold tracking-tight">{card.word}</p>
+                {card.phonUk && <p className="text-sm text-muted-foreground">{card.phonUk}</p>}
+                <Button className="h-13 w-full rounded-full text-base" onClick={advance}>
                   下一个
                 </Button>
               </div>

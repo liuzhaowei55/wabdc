@@ -12,9 +12,7 @@ const jsonPath = path.join(ROOT, "public", "data", "oxford-vocab.json");
 const db = new DatabaseSync(dbPath, { readOnly: true });
 const data = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
 
-const stmt = db.prepare(
-  "SELECT word, phonetic, translation FROM stardict WHERE word = ?"
-);
+const stmt = db.prepare("SELECT word, phonetic, translation FROM stardict WHERE word = ?");
 
 let hit = 0;
 for (const card of data.cards) {
