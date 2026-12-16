@@ -70,15 +70,15 @@ export async function pullAndMerge() {
   const res = await fetch("/api/sync");
   if (!res.ok) return;
   const { reviews, days } = (await res.json()) as { reviews: Review[]; days: DayLog[] };
-  await db.transaction("rw", db.reviews, db.days, async () => {
+  await db.transaction("rw", db.reviews, db.dayLogs, async () => {
     for (const r of reviews) {
       const local = await db.reviews.get(r.word);
       if (!local || isNewer(r, local)) await db.reviews.put(r);
     }
     for (const d of days ?? []) {
-      const local = await db.days.get([d.date, d.device]);
+      const local = await db.dayLogs.get([d.date, d.device]);
       if (!local || d.reviewed > local.reviewed || d.learned > local.learned) {
-        await db.days.put({
+        await db.dayLogs.put({
           date: d.date,
           device: d.device,
           reviewed: Math.max(d.reviewed, local?.reviewed ?? 0),
@@ -92,9 +92,9 @@ export async function pullAndMerge() {
 
 /** 清空本机学习数据（切换账号时用） */
 export async function clearLocalStudyData() {
-  await db.transaction("rw", db.reviews, db.days, db.outbox, async () => {
+  await db.transaction("rw", db.reviews, db.dayLogs, db.outbox, async () => {
     await db.reviews.clear();
-    await db.days.clear();
+    await db.dayLogs.clear();
     await db.outbox.clear();
   });
 }
@@ -112,7 +112,7 @@ export async function syncBootstrap(userId: string): Promise<"ok" | "switched"> 
     const migrated = await db.kv.get(flagKey);
     if (!migrated) {
       const locals = await db.reviews.toArray();
-      const localDays = await db.days.toArray();
+      const localDays = await db.dayLogs.toArray();
       if (locals.length || localDays.length) {
         const res = await fetch("/api/sync", {
           method: "POST",
@@ -140,14 +140,24 @@ export async function confirmAccountSwitch(userId: string) {
   await flushOutbox();
 }
 
+/** 一轮完整同步：先推本地 outbox，再拉服务端合并（已打开页面靠周期触发收敛它端进度） */
+export async function syncNow() {
+  await flushOutbox();
+  try {
+    await pullAndMerge();
+  } catch {
+    // 离线等：下一周期再试
+  }
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
     backoffMs = 0;
     nextRetryAt = 0;
-    void flushOutbox();
+    void syncNow();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") void flushOutbox();
+    if (document.visibilityState === "visible") void syncNow();
   });
-  setInterval(() => void flushOutbox(), 60000);
+  setInterval(() => void syncNow(), 60000);
 }

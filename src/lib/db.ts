@@ -46,7 +46,7 @@ export interface AudioBlob {
 
 class VocabDB extends Dexie {
   reviews!: Table<Review, string>;
-  days!: Table<DayLog, [string, string]>;
+  dayLogs!: Table<DayLog, [string, string]>;
   kv!: Table<Kv, string>;
   outbox!: Table<OutboxItem, number>;
   audio!: Table<AudioBlob, string>;
@@ -64,22 +64,24 @@ class VocabDB extends Dexie {
       kv: "&key",
       outbox: "++id",
     });
-    // local-first：days 改为 (date, device) 复合主键；review 增加 device
+    // local-first：days 需 (date, device) 复合主键。Dexie 升级不支持改主键，
+    // 按官方模式：删旧表 + 建新表 dayLogs + upgrade 内拷贝。
     this.version(3)
       .stores({
         reviews: "&word, due",
-        days: "&[date+device], date",
+        days: null,
+        dayLogs: "&[date+device], date",
         kv: "&key",
         outbox: "++id",
       })
       .upgrade(async (tx) => {
         const device = getDeviceId();
+        const old = await tx.table("days").toCollection().toArray();
         await tx
-          .table("days")
-          .toCollection()
-          .modify((d) => {
-            d.device = device;
-          });
+          .table("dayLogs")
+          .bulkPut(
+            old.map((d) => ({ date: d.date, device, reviewed: d.reviewed, learned: d.learned }))
+          );
         await tx
           .table("reviews")
           .toCollection()
@@ -90,11 +92,27 @@ class VocabDB extends Dexie {
     // 发音本地缓存：IndexedDB 存 Blob（HTTP LAN 非安全上下文下 Cache API 不可用）
     this.version(4).stores({
       reviews: "&word, due",
-      days: "&[date+device], date",
+      dayLogs: "&[date+device], date",
       kv: "&key",
       outbox: "++id",
       audio: "&url, ts",
     });
+    // 兼容已落在 v4 旧 schema（days 复合主键）的设备：v5 把 days 迁入 dayLogs
+    this.version(5)
+      .stores({
+        reviews: "&word, due",
+        days: null,
+        dayLogs: "&[date+device], date",
+        kv: "&key",
+        outbox: "++id",
+        audio: "&url, ts",
+      })
+      .upgrade(async (tx) => {
+        if (!tx.storeNames.includes("days")) return;
+        const device = getDeviceId();
+        const old = await tx.table("days").toCollection().toArray();
+        await tx.table("dayLogs").bulkPut(old.map((d) => ({ ...d, device: d.device ?? device })));
+      });
   }
 }
 
@@ -120,7 +138,7 @@ export async function setDailyNew(n: number) {
 export async function getTodayLog(): Promise<DayLog> {
   const device = getDeviceId();
   const date = todayKey();
-  return (await db.days.get([date, device])) ?? { date, device, reviewed: 0, learned: 0 };
+  return (await db.dayLogs.get([date, device])) ?? { date, device, reviewed: 0, learned: 0 };
 }
 
 /** 按日期聚合（跨设备求和） */

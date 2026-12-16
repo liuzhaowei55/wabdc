@@ -28,7 +28,7 @@ export default function HomePage() {
   const [dailyNew, setDailyNewState] = useState(20);
 
   const reviews = useLiveQuery(() => db.reviews.toArray(), [], undefined);
-  const days = useLiveQuery(() => db.days.toArray(), [], undefined);
+  const days = useLiveQuery(() => db.dayLogs.toArray(), [], undefined);
 
   useEffect(() => {
     getDailyNew().then(setDailyNewState);

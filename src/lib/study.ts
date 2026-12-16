@@ -21,7 +21,7 @@ export async function buildQueue(
   const reviewMap = new Map(reviews.map((r) => [r.word, r]));
   const due = reviews.filter((r) => r.due <= now).sort((a, b) => a.due - b.due);
 
-  const days = await db.days.where("date").equals(todayKey()).toArray();
+  const days = await db.dayLogs.where("date").equals(todayKey()).toArray();
   const learnedToday = days.reduce((s, d) => s + d.learned, 0);
   const remainNew = Math.max(0, dailyNew - learnedToday);
   const fresh = cards
@@ -54,7 +54,7 @@ export async function gradeWord(
   const day: DayLog = await getTodayLog();
   day.reviewed += 1;
   if (isNew && !prev) day.learned += 1;
-  await db.days.put(day);
+  await db.dayLogs.put(day);
 
   await enqueueGrade(
     {

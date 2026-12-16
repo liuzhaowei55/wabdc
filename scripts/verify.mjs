@@ -151,6 +151,133 @@ await page.getByText("今日任务").waitFor({ timeout: 15000 });
 log("登录后离线冷启动依旧可用（本地真值）");
 await context.setOffline(false);
 
+// 10. 旧库升级回归：预置 v2 schema 的 IndexedDB → 开应用应自动迁移 dayLogs，无 UpgradeError
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  const upErrs = [];
+  p.on("pageerror", (e) => upErrs.push(e.message));
+  await p.goto(`${BASE}/icons/icon-192.png`); // 同 origin 不启动应用，先种旧库
+  await p.evaluate(
+    () =>
+      new Promise((res, rej) => {
+        const rq = indexedDB.open("oxford-vocab", 2);
+        rq.onupgradeneeded = () => {
+          const db = rq.result;
+          db.createObjectStore("reviews", { keyPath: "word" }).createIndex("due", "due");
+          db.createObjectStore("days", { keyPath: "date" });
+          db.createObjectStore("kv", { keyPath: "key" });
+          db.createObjectStore("outbox", { keyPath: "id", autoIncrement: true });
+        };
+        rq.onsuccess = () => {
+          const db = rq.result;
+          const d = new Date();
+          const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          const tx = db.transaction(["reviews", "days"], "readwrite");
+          tx.objectStore("reviews").put({
+            word: "apple",
+            ease: 2.5,
+            interval: 1,
+            due: Date.now(),
+            reps: 1,
+            lapses: 0,
+            last: Date.now(),
+          });
+          tx.objectStore("days").put({ date, reviewed: 1, learned: 1 });
+          tx.oncomplete = () => {
+            db.close();
+            res();
+          };
+          tx.onerror = () => rej(tx.error);
+        };
+        rq.onerror = () => rej(rq.error);
+      })
+  );
+  await p.goto(BASE, { waitUntil: "networkidle" });
+  await p.getByText("今日任务").waitFor({ timeout: 15000 });
+  await p.waitForTimeout(1500);
+  const mig = await p.evaluate(
+    () =>
+      new Promise((res, rej) => {
+        const rq = indexedDB.open("oxford-vocab");
+        rq.onsuccess = () => {
+          const db = rq.result;
+          const names = Array.from(db.objectStoreNames);
+          const cr = db.transaction("dayLogs").objectStore("dayLogs").count();
+          cr.onsuccess = () => {
+            db.close();
+            res({ names, dayLogs: cr.result });
+          };
+          cr.onerror = () => rej(cr.error);
+        };
+        rq.onerror = () => rej(rq.error);
+      })
+  );
+  if (upErrs.some((m) => /Upgrade|DatabaseClosed/.test(m)))
+    throw new Error("旧库升级报错: " + upErrs.join("; "));
+  if (mig.names.includes("days") || !mig.names.includes("dayLogs") || mig.dayLogs < 1)
+    throw new Error(`旧库迁移不完整: ${JSON.stringify(mig)}`);
+  log("v2 旧库自动迁移 dayLogs，无 UpgradeError");
+  await ctx.close();
+}
+
+// 11. 双设备周期收敛：独立全新测试号（零状态、新词配额充足）；B 保持打开不刷新，A 新学 1 词 → B 60s 周期 pull 自动更新
+{
+  const EMAIL2 = "sync2@test.local";
+  const login = async (p, register = false) => {
+    await p.goto(`${BASE}/auth`, { waitUntil: "networkidle" });
+    if (register) await p.getByRole("button", { name: "注册", exact: true }).click();
+    await p.getByPlaceholder("邮箱").fill(EMAIL2);
+    await p.getByPlaceholder("密码（至少 8 位）").fill(PASS);
+    await p
+      .getByRole("button", { name: register ? "注册并开始" : "登录", exact: true })
+      .last()
+      .click();
+    await p.getByText(/开始学习 · \d+ 词|今日任务已完成/).waitFor({ timeout: 15000 });
+  };
+  // 独立浏览器实例：与主流程的 setOffline 网络模拟隔离
+  const browser2 = await chromium.launch();
+  const ctxA = await browser2.newContext({ viewport: { width: 390, height: 844 } });
+  const ctxB = await browser2.newContext({ viewport: { width: 390, height: 844 } });
+  const pa = await ctxA.newPage();
+  const pb = await ctxB.newPage();
+  await login(pa, true);
+  await pa.waitForTimeout(2000);
+  await login(pb);
+  await pb.waitForTimeout(2000);
+  await pb.getByRole("link", { name: "统计" }).click();
+  await pb.getByText("已学").waitFor();
+  await pb.waitForFunction(
+    () => {
+      const card = Array.from(document.querySelectorAll("div.rounded-3xl")).find((d) =>
+        d.textContent?.includes("已学")
+      );
+      return Number(card?.querySelector("p")?.textContent) === 0;
+    },
+    undefined,
+    { timeout: 10000, polling: 500 }
+  );
+  await pa.getByText(/开始学习 · \d+ 词/).click();
+  await pa.getByRole("button", { name: "显示释义" }).click();
+  await pa.getByRole("button", { name: "认识", exact: true }).click();
+  await pa.waitForTimeout(1500); // A 推送
+  await pb.bringToFront();
+  await pb.waitForFunction(
+    () => {
+      const card = Array.from(document.querySelectorAll("div.rounded-3xl")).find((d) =>
+        d.textContent?.includes("已学")
+      );
+      return Number(card?.querySelector("p")?.textContent) >= 1;
+    },
+    undefined,
+    { timeout: 90000, polling: 1000 }
+  );
+  log("已打开页面 60s 周期 pull 自动收敛它端进度");
+  await ctxA.close();
+  await ctxB.close();
+  await browser2.close();
+}
+
 await browser.close();
 const realErrors = errors.filter(
   (e) =>

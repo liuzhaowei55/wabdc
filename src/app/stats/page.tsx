@@ -15,7 +15,7 @@ export default function StatsPage() {
   const { cards } = useVocab();
   const mounted = useMounted();
   const reviews = useLiveQuery(() => db.reviews.toArray(), [], []);
-  const days = useLiveQuery(() => db.days.toArray(), [], []);
+  const days = useLiveQuery(() => db.dayLogs.toArray(), [], []);
 
   const learned = reviews.length;
   const mastered = reviews.filter(isMastered).length;
