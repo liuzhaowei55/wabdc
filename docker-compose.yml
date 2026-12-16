@@ -6,9 +6,9 @@ services:
     restart: unless-stopped
     ports:
       - "3000:3000"
-    # 配置（.env）、数据库（app.db*）、备份（backups/）、日志（logs/）全部在 ./data 下，整个目录拷走即迁移/备份
-    env_file:
-      - ./data/.env
+    # 配置(.env)、数据库(app.db*)、备份(backups/)、日志(logs/)全部在 ./data 下，整个目录拷走即迁移/备份
+    # 免配置：无需 data/.env，首次启动自动生成 BETTER_AUTH_SECRET 并写入 ./data/.env；
+    # 需要自定义时写 data/.env 或在下方 environment 覆盖（优先级高于 data/.env）
     environment:
       NODE_ENV: production
     volumes:

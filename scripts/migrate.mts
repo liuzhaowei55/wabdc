@@ -3,12 +3,37 @@
 // 2) 自定义表：src/lib/migrations.ts，按 PRAGMA user_version 逐版本补齐（支持 A→D 跨版本直跳）
 // 3) better-auth 表：getMigrations(auth.options) 自动对齐到当前依赖所需结构
 import Database from "better-sqlite3";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { LATEST_VERSION } from "../src/lib/migrations";
 
 const dataDir = path.join(process.cwd(), "data");
 const dbPath = path.join(dataDir, "app.db");
+
+// 免配置启动：缺少 BETTER_AUTH_SECRET（或仍是占位符）时自动生成并持久化到 data/.env，
+// 之后重启沿用同一密钥，会话不失效；已有配置不覆盖。
+const SECRET_PLACEHOLDER = "replace-with-random-64-hex";
+function ensureAuthSecret() {
+  const cur = process.env.BETTER_AUTH_SECRET?.trim();
+  if (cur && cur !== SECRET_PLACEHOLDER) return;
+  const secret = crypto.randomBytes(32).toString("hex");
+  const envFile = path.join(dataDir, ".env");
+  fs.mkdirSync(dataDir, { recursive: true });
+  let text = fs.existsSync(envFile) ? fs.readFileSync(envFile, "utf8") : "";
+  if (/^BETTER_AUTH_SECRET=.*$/m.test(text)) {
+    text = text.replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`);
+  } else {
+    text += `${text && !text.endsWith("\n") ? "\n" : ""}BETTER_AUTH_SECRET=${secret}\n`;
+  }
+  fs.writeFileSync(envFile, text, { mode: 0o600 });
+  try {
+    fs.chmodSync(envFile, 0o600);
+  } catch {}
+  process.env.BETTER_AUTH_SECRET = secret;
+  console.log("generated BETTER_AUTH_SECRET → data/.env");
+}
+ensureAuthSecret();
 
 function stamp(d = new Date()) {
   const p = (n: number) => String(n).padStart(2, "0");

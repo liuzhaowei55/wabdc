@@ -57,11 +57,9 @@ pnpm db:backup                   # 运行中也能热备份 → data/backups/app
 ## Docker 部署（推荐用于迁移/备份）
 
 ```bash
-# 1. 首次准备配置与数据目录（已有 data/ 直接复用）
-cp data/.env.example data/.env   # 填 BETTER_AUTH_SECRET / BETTER_AUTH_URL / TRUSTED_ORIGINS
-# 2. 构建并启动（compose 挂载 ./data:/app/data，容器启动时自动建表/迁移，幂等）
+# 1. 构建并启动（免配置：不需要提前创建 data/.env；首次启动自动生成密钥写入 data/.env，自动建表/迁移，幂等）
 docker compose up -d --build
-# 3. 查看状态 / 日志
+# 2. 查看状态 / 日志
 docker compose ps
 docker compose logs -f app
 
@@ -79,15 +77,18 @@ docker compose up -d --build   # 或把已构建镜像 docker save wabdc:latest 
 ```
 
 - 镜像内 `/app/data` 为唯一数据卷（`VOLUME /app/data`），代码在镜像里只读使用；升级只换镜像，数据不动。
-- 端口 3000；`BETTER_AUTH_URL` 要与实际访问地址一致，手机通过局域网 IP 访问时把该地址同时写入 `BETTER_AUTH_URL` 或 `TRUSTED_ORIGINS`。
+- **免配置**：`docker compose up -d` 或 `docker run -v <目录>:/app/data` 即可。首次启动若未设置 `BETTER_AUTH_SECRET`，`migrate.mjs` 自动生成随机密钥并写入 `data/.env`（权限 600），之后重启沿用同一密钥；已有 `data/.env` 会被加载但不被覆盖。
+- 端口 3000；默认 `BETTER_AUTH_URL=http://localhost:3000`，本机与私有局域网（`localhost`、`127.0.0.1`、`10.*`、`172.16-31.*`、`192.168.*` 任意端口）默认作为可信来源，同一 WiFi 手机访问无需配置。对外域名部署时再通过环境变量或 `data/.env` 设置 `BETTER_AUTH_URL` 和 `TRUSTED_ORIGINS`（环境变量优先级高于 `data/.env`）。
 - 基础镜像 `node:26-trixie-slim`：Node.js 26 LTS + Debian 13；容器内 `TZ=Asia/Shanghai`，健康检查为 `GET /`。
-- 如本机 `docker` 缺少 compose 插件（如 Kiri 的 docker），可直接用二进制：`docker build -t wabdc:latest .`，`docker run -d --name wabdc -p 3000:3000 --env-file data/.env -v "$PWD/data:/app/data" --restart unless-stopped wabdc:latest`。
+- 镜像按 Next.js 官方 with-docker 示例构建：`next.config.ts` 开启 `output: "standalone"`，runner 只复制 `.next/standalone`、`.next/static`、`public` 和迁移脚本（不再是全量 `node_modules`）；原生模块 `better-sqlite3` 通过 `outputFileTracingIncludes` 显式包含，且只保留 Linux 预编译二进制。
+- 容器以非 root 的 `node` 用户运行：入口脚本 `scripts/docker-entrypoint.sh` 先以 root 修正 `/app/data` 权限再降权，迁移完成后 `exec` 启动 `server.js`，SIGTERM 可直达 Next 进程。
+- **架构**：`pnpm docker:push` 默认构建 `linux/amd64`（云服务器架构，在 Apple Silicon 上自动走模拟构建），可用 `IMAGE_PLATFORM` 覆盖（如 `linux/arm64`）；如本机 `docker` 缺少 compose 插件（如 Kiri 的 docker），可直接用二进制：`docker build --platform linux/amd64 -t wabdc:local .`，`docker run -d --name wabdc -p 3000:3000 -v "$PWD/data:/app/data" --restart unless-stopped wabdc:local`。
 
 ### 镜像发布（版本号规则）
 
 - 镜像只按 `package.json` 的 `version` 打 tag 推送，**不推 `latest`**；仓库地址 `registry.cn-hongkong.aliyuncs.com/liuzhaowei55/wabdc`。
 - 每次需要推送前检查并提升 `package.json` 的 `version`（语义化：修 bug 升 patch、加功能升 minor、破坏性升级 major），例如 `0.0.1 → 0.0.2`。
-- 执行 `pnpm docker:push`：自动构建 `wabdc:<version>`、检查远端同名 tag（已存在则拒绝，强制先升版本）、推送到 `<仓库>:<version>`。可用 `IMAGE_REPO` 覆盖仓库地址。
+- 执行 `pnpm docker:push`：自动构建 `wabdc:<version>`（默认 `linux/amd64` 并校验镜像架构）、检查远端同名 tag（已存在则拒绝，强制先升版本）、推送到 `<仓库>:<version>`。可用 `IMAGE_REPO` / `IMAGE_PLATFORM` 覆盖。
 - 线上更新：`docker pull <仓库>:<version>`，停旧容器、用同一个 `data/` 卷启动新版本镜像。
 
 ## Schema 升级（迁移）

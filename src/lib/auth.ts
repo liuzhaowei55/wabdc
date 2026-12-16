@@ -6,12 +6,20 @@ const extraOrigins = (process.env.TRUSTED_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
+// 免配置：本机与私有局域网（手机同一 WiFi 访问）默认可信
+const lanOrigins = [
+  "http://localhost:*",
+  "http://127.0.0.1:*",
+  "http://10.*.*.*:*",
+  "http://192.168.*.*:*",
+  ...Array.from({ length: 16 }, (_, i) => `http://172.${16 + i}.*.*:*`),
+];
 
 export const auth = betterAuth({
   database: sqlite,
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: baseOrigin,
-  trustedOrigins: [baseOrigin, "http://localhost:3000", ...extraOrigins],
+  trustedOrigins: [baseOrigin, "http://localhost:3000", ...lanOrigins, ...extraOrigins],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

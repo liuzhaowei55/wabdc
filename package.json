@@ -1,6 +1,6 @@
 {
   "name": "oxford-vocab",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "private": true,
   "scripts": {
     "dev": "node --env-file-if-exists=data/.env node_modules/next/dist/bin/next dev",
