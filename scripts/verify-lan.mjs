@@ -30,7 +30,7 @@ log("打分按钮全部完整显示在一屏内");
 // 释义区滚动策略：内容放得下时不滚动；放不下时仅卡片内部滚动、整页与按钮不动
 const measure = () =>
   page.evaluate(() => {
-    const card = document.querySelector("[data-learn] button.overflow-y-auto");
+    const card = document.querySelector("[data-learn] div.overflow-y-auto");
     return {
       inner: card ? card.scrollHeight - card.clientHeight : -1,
       page: document.documentElement.scrollHeight - window.innerHeight,

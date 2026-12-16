@@ -38,11 +38,18 @@ export interface OutboxItem {
   day: DayLog;
 }
 
+export interface AudioBlob {
+  url: string; // 主键：牛津原始直链
+  blob: Blob;
+  ts: number; // LRU 最近使用
+}
+
 class VocabDB extends Dexie {
   reviews!: Table<Review, string>;
   days!: Table<DayLog, [string, string]>;
   kv!: Table<Kv, string>;
   outbox!: Table<OutboxItem, number>;
+  audio!: Table<AudioBlob, string>;
 
   constructor() {
     super("oxford-vocab");
@@ -80,6 +87,14 @@ class VocabDB extends Dexie {
             r.device = r.device ?? device;
           });
       });
+    // 发音本地缓存：IndexedDB 存 Blob（HTTP LAN 非安全上下文下 Cache API 不可用）
+    this.version(4).stores({
+      reviews: "&word, due",
+      days: "&[date+device], date",
+      kv: "&key",
+      outbox: "++id",
+      audio: "&url, ts",
+    });
   }
 }
 

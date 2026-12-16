@@ -192,10 +192,13 @@ export default function LearnPage() {
 
       {mode === "flash" ? (
         <>
-          <button
-            type="button"
-            onClick={() => setFlipped(true)}
-            className="min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6 text-left"
+          {/* 卡面用 div：button 嵌套 button 属无效 HTML，内层发音按钮点击会失效 */}
+          <div
+            onClick={flipped ? undefined : () => setFlipped(true)}
+            className={cn(
+              "min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6 text-left",
+              !flipped && "cursor-pointer"
+            )}
           >
             {!flipped ? (
               <div className="flex min-h-full flex-col items-center justify-center gap-5 text-center">
@@ -228,7 +231,7 @@ export default function LearnPage() {
                 <WordDetail card={card} />
               </div>
             )}
-          </button>
+          </div>
           {flipped ? (
             <div className="grid shrink-0 grid-cols-3 gap-3">
               <Button
