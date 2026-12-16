@@ -34,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="zh-CN" className={cn("h-full antialiased", inter.variable)}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <VocabProvider>
-          <main className="mx-auto w-full max-w-md flex-1 px-5 pb-28 pt-8">
+          <main className="mx-auto w-full max-w-md flex-1 px-5 pb-28 pt-8 has-[[data-learn]]:p-0">
             <AuthGuard>{children}</AuthGuard>
           </main>
           <TabBar />

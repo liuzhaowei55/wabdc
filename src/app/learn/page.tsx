@@ -144,8 +144,11 @@ export default function LearnPage() {
   const { card } = item;
 
   return (
-    <div className="flex min-h-[80vh] flex-col gap-5">
-      <header className="flex items-center gap-3">
+    <div
+      data-learn
+      className="flex h-dvh flex-col gap-4 px-5 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+    >
+      <header className="flex shrink-0 items-center gap-3">
         <Link
           href="/"
           aria-label="退出学习"
@@ -159,7 +162,7 @@ export default function LearnPage() {
         </span>
       </header>
 
-      <div className="flex justify-center">
+      <div className="flex shrink-0 justify-center">
         <div className="flex rounded-full border border-border p-0.5 text-xs font-medium">
           {(
             [
@@ -192,10 +195,10 @@ export default function LearnPage() {
           <button
             type="button"
             onClick={() => setFlipped(true)}
-            className="flex-1 rounded-3xl border border-border p-6 text-left"
+            className="min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6 text-left"
           >
             {!flipped ? (
-              <div className="flex h-full min-h-[45vh] flex-col items-center justify-center gap-5 text-center">
+              <div className="flex min-h-full flex-col items-center justify-center gap-5 text-center">
                 <div className="flex gap-2">
                   <Badge variant="secondary" className="uppercase">
                     {card.level}
@@ -227,7 +230,7 @@ export default function LearnPage() {
             )}
           </button>
           {flipped ? (
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid shrink-0 grid-cols-3 gap-3">
               <Button
                 variant="outline"
                 className="h-13 rounded-full text-base"
@@ -247,85 +250,90 @@ export default function LearnPage() {
               </Button>
             </div>
           ) : (
-            <Button className="h-13 w-full rounded-full text-base" onClick={() => setFlipped(true)}>
+            <Button
+              className="h-13 w-full shrink-0 rounded-full text-base"
+              onClick={() => setFlipped(true)}
+            >
               显示释义
             </Button>
           )}
         </>
       ) : (
         <>
-          <div className="flex flex-1 flex-col justify-center gap-6 rounded-3xl border border-border p-6">
-            <div className="flex justify-center">
-              <AudioButton card={card} accent="uk" className="h-11 px-5 text-sm" />
-            </div>
-            <div className="space-y-1 text-center">
-              {card.zh.length > 0 ? (
-                card.zh.slice(0, 3).map((z, i) => (
-                  <p key={i} className="text-lg leading-relaxed">
-                    {z}
-                  </p>
-                ))
-              ) : (
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {card.senses[0]?.def ?? "听发音，拼出单词"}
-                </p>
-              )}
-              <p className="pt-1 text-xs italic text-muted-foreground">
-                {card.pos.join(", ")} · {card.level.toUpperCase()}
-              </p>
-            </div>
-            {spellResult === null ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onSpellCheck();
-                }}
-                className="space-y-3"
-              >
-                <Input
-                  ref={inputRef}
-                  value={spell}
-                  onChange={(e) => setSpell(e.target.value)}
-                  placeholder="拼出这个单词"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="h-13 rounded-full px-5 text-center text-lg"
-                />
-                <Button
-                  type="submit"
-                  disabled={!spell.trim()}
-                  className="h-13 w-full rounded-full text-base"
-                >
-                  检查
-                </Button>
-              </form>
-            ) : (
-              <div className="space-y-4 text-center">
-                <p
-                  className={cn(
-                    "inline-flex items-center gap-2 text-sm font-medium",
-                    spellResult === "ok" ? "text-foreground" : "text-destructive"
-                  )}
-                >
-                  {spellResult === "ok" ? (
-                    <>
-                      <Check className="size-4" /> 拼写正确
-                    </>
-                  ) : (
-                    <>
-                      <X className="size-4" /> 正确拼写
-                    </>
-                  )}
-                </p>
-                <p className="text-4xl font-semibold tracking-tight">{card.word}</p>
-                {card.phonUk && <p className="text-sm text-muted-foreground">{card.phonUk}</p>}
-                <Button className="h-13 w-full rounded-full text-base" onClick={advance}>
-                  下一个
-                </Button>
+          <div className="flex min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6">
+            <div className="m-auto w-full space-y-6">
+              <div className="flex justify-center">
+                <AudioButton card={card} accent="uk" className="h-11 px-5 text-sm" />
               </div>
-            )}
+              <div className="space-y-1 text-center">
+                {card.zh.length > 0 ? (
+                  card.zh.slice(0, 3).map((z, i) => (
+                    <p key={i} className="text-lg leading-relaxed">
+                      {z}
+                    </p>
+                  ))
+                ) : (
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {card.senses[0]?.def ?? "听发音，拼出单词"}
+                  </p>
+                )}
+                <p className="pt-1 text-xs italic text-muted-foreground">
+                  {card.pos.join(", ")} · {card.level.toUpperCase()}
+                </p>
+              </div>
+              {spellResult === null ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onSpellCheck();
+                  }}
+                  className="space-y-3"
+                >
+                  <Input
+                    ref={inputRef}
+                    value={spell}
+                    onChange={(e) => setSpell(e.target.value)}
+                    placeholder="拼出这个单词"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-13 rounded-full px-5 text-center text-lg"
+                  />
+                  <Button
+                    type="submit"
+                    disabled={!spell.trim()}
+                    className="h-13 w-full rounded-full text-base"
+                  >
+                    检查
+                  </Button>
+                </form>
+              ) : (
+                <div className="space-y-4 text-center">
+                  <p
+                    className={cn(
+                      "inline-flex items-center gap-2 text-sm font-medium",
+                      spellResult === "ok" ? "text-foreground" : "text-destructive"
+                    )}
+                  >
+                    {spellResult === "ok" ? (
+                      <>
+                        <Check className="size-4" /> 拼写正确
+                      </>
+                    ) : (
+                      <>
+                        <X className="size-4" /> 正确拼写
+                      </>
+                    )}
+                  </p>
+                  <p className="text-4xl font-semibold tracking-tight">{card.word}</p>
+                  {card.phonUk && <p className="text-sm text-muted-foreground">{card.phonUk}</p>}
+                  <Button className="h-13 w-full rounded-full text-base" onClick={advance}>
+                    下一个
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         </>
       )}

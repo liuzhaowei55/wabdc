@@ -1,3 +1,4 @@
+import { nanoid } from "nanoid";
 import { aggregateDays, db, getTodayLog, todayKey, type DayLog, type Review } from "./db";
 import { getDeviceId } from "./device";
 import { schedule } from "./srs";
@@ -57,7 +58,7 @@ export async function gradeWord(
 
   await enqueueGrade(
     {
-      clientId: crypto.randomUUID(),
+      clientId: nanoid(),
       word,
       quality,
       mode,

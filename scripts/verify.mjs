@@ -122,7 +122,12 @@ log("LWW 收敛：旧时间戳推送被正确拒绝");
 await page.getByRole("link", { name: "统计" }).click();
 await page.getByText("已学").waitFor();
 const learned = Number(
-  await page.locator("div.rounded-3xl", { hasText: "已学" }).first().locator("p").first().textContent()
+  await page
+    .locator("div.rounded-3xl", { hasText: "已学" })
+    .first()
+    .locator("p")
+    .first()
+    .textContent()
 );
 if (learned < 3) throw new Error(`已学数量异常: ${learned}`);
 log(`统计页已学 ${learned} 词`);
