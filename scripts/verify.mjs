@@ -335,6 +335,37 @@ await context.setOffline(false);
   await p.getByText(/共 2 词 · 新词 2/).waitFor({ timeout: 15000 });
   log("今日已背页面离线可见（本地 studyLog）");
   await ctx.setOffline(false);
+  // 今日新词数必须由 studyLog 事件派生：只插一条新词事件、不动 dayLogs，组进度也要前进
+  await p.evaluate(
+    () =>
+      new Promise((res, rej) => {
+        const rq = indexedDB.open("oxford-vocab");
+        rq.onsuccess = () => {
+          const db = rq.result;
+          const now = new Date();
+          const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+          const tx = db.transaction("studyLog", "readwrite");
+          tx.objectStore("studyLog").put({
+            clientId: "drift-event-1",
+            date,
+            word: "ability",
+            ts: Date.now(),
+            mode: "flash",
+            quality: 5,
+            isNew: true,
+          });
+          tx.oncomplete = () => {
+            db.close();
+            res();
+          };
+          tx.onerror = () => rej(tx.error);
+        };
+        rq.onerror = () => rej(rq.error);
+      })
+  );
+  await p.reload({ waitUntil: "networkidle" });
+  await p.getByText(/第 2 组 · 1\/2/).waitFor({ timeout: 10000 });
+  log("事件派生口径：仅 studyLog 多一条新词事件，组进度也前进（第 2 组 · 1/2）");
   await ctx.close();
 }
 

@@ -16,7 +16,7 @@ import { Slider } from "@/components/ui/slider";
 import { SyncStatus } from "@/components/SyncStatus";
 import { db, getDailyNew, setDailyNew, todayKey } from "@/lib/db";
 import { signOut, useSession } from "@/lib/auth-client";
-import { groupProgress, streak } from "@/lib/study";
+import { countTodayNew, groupProgress, streak } from "@/lib/study";
 import { useMounted } from "@/lib/useMounted";
 import { useVocab } from "@/lib/vocab";
 
@@ -45,11 +45,8 @@ export default function HomePage() {
   );
   const learnedTotal = reviews?.length ?? 0;
   const newToday = useMemo(
-    () =>
-      mounted
-        ? (days ?? []).filter((d) => d.date === todayKey()).reduce((s, d) => s + d.learned, 0)
-        : 0,
-    [days, mounted]
+    () => (mounted ? countTodayNew(todayLogs ?? []) : 0),
+    [todayLogs, mounted]
   );
   const newRemain = Math.max(0, dailyNew - (newToday % dailyNew));
   const newAvailable = Math.max(0, Math.min(newRemain, cards.length - learnedTotal));

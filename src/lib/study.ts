@@ -1,5 +1,13 @@
 import { nanoid } from "nanoid";
-import { aggregateDays, db, getTodayLog, todayKey, type DayLog, type Review } from "./db";
+import {
+  aggregateDays,
+  db,
+  getTodayLog,
+  todayKey,
+  type DayLog,
+  type Review,
+  type StudyLog,
+} from "./db";
 import { getDeviceId } from "./device";
 import { schedule } from "./srs";
 import { enqueueGrade } from "./sync";
@@ -9,6 +17,17 @@ export interface QueueItem {
   card: Card;
   review?: Review;
   isNew: boolean;
+}
+
+/**
+ * 今日已学新词数：由 studyLog（append-only 的评分事件）派生，按词去重。
+ * 不读 dayLogs 按设备累加的计数器——那种计数会因旧客户端/失败上传缺行而漂移，
+ * 导致两端「第 N 组 · x/20」各自不同。
+ */
+export function countTodayNew(logs: StudyLog[]): number {
+  const words = new Set<string>();
+  for (const l of logs) if (l.isNew) words.add(l.word);
+  return words.size;
 }
 
 /** 组装今日学习队列：到期复习 + 每日新词（新词配额跨设备合计） */
@@ -21,8 +40,8 @@ export async function buildQueue(
   const reviewMap = new Map(reviews.map((r) => [r.word, r]));
   const due = reviews.filter((r) => r.due <= now).sort((a, b) => a.due - b.due);
 
-  const days = await db.dayLogs.where("date").equals(todayKey()).toArray();
-  const learnedToday = days.reduce((s, d) => s + d.learned, 0);
+  const logs = await db.studyLog.where("date").equals(todayKey()).toArray();
+  const learnedToday = countTodayNew(logs);
   // 以每日新词数为一组：背完一组立即开放下一组
   const remainNew = Math.max(0, dailyNew - (learnedToday % dailyNew));
   const fresh = cards
