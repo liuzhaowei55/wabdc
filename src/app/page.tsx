@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight, Flame, Settings2 } from "lucide-react";
@@ -14,9 +14,10 @@ import {
 } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
 import { SyncStatus } from "@/components/SyncStatus";
-import { db, getDailyNew, setDailyNew, todayKey } from "@/lib/db";
+import { db } from "@/lib/db";
 import { signOut, useSession } from "@/lib/auth-client";
 import { countTodayNew, groupProgress, streak } from "@/lib/study";
+import { formatTodayLabel, latestPerWord, useDailyNew, useTodayLogs } from "@/lib/today";
 import { useMounted } from "@/lib/useMounted";
 import { useVocab } from "@/lib/vocab";
 
@@ -25,19 +26,11 @@ export default function HomePage() {
   const mounted = useMounted();
   const { data: session } = useSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dailyNew, setDailyNewState] = useState(20);
+  const [dailyNew, updateDailyNew] = useDailyNew();
 
   const reviews = useLiveQuery(() => db.reviews.toArray(), [], undefined);
   const days = useLiveQuery(() => db.dayLogs.toArray(), [], undefined);
-  const todayLogs = useLiveQuery(
-    () => db.studyLog.where("date").equals(todayKey()).toArray(),
-    [],
-    undefined
-  );
-
-  useEffect(() => {
-    getDailyNew().then(setDailyNewState);
-  }, []);
+  const todayLogs = useTodayLogs();
 
   const dueCount = useMemo(
     () => (mounted ? (reviews ?? []).filter((r) => r.due <= Date.now()).length : 0),
@@ -54,15 +47,9 @@ export default function HomePage() {
   const streakDays = mounted ? streak(days ?? []) : 0;
   const { group, done } = groupProgress(newToday, dailyNew);
 
-  const todayCount = useMemo(() => new Set((todayLogs ?? []).map((l) => l.word)).size, [todayLogs]);
+  const todayCount = useMemo(() => latestPerWord(todayLogs ?? []).length, [todayLogs]);
 
-  const dateLabel = mounted
-    ? new Date().toLocaleDateString("zh-CN", {
-        month: "long",
-        day: "numeric",
-        weekday: "long",
-      })
-    : "";
+  const dateLabel = mounted ? formatTodayLabel() : "";
 
   return (
     <div className="space-y-8">
@@ -166,9 +153,7 @@ export default function HomePage() {
               step={5}
               value={dailyNew}
               onValueChange={(v) => {
-                const n = Array.isArray(v) ? v[0] : v;
-                setDailyNewState(n);
-                setDailyNew(n);
+                updateDailyNew(Array.isArray(v) ? v[0] : v);
               }}
             />
             <div className="flex justify-between text-xs text-muted-foreground">

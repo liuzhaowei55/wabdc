@@ -1,19 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronLeft } from "lucide-react";
-import { WordDetail } from "@/components/WordDetail";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { db, getDailyNew, todayKey, type StudyLog } from "@/lib/db";
+import { WordDetailDialog } from "@/components/WordDetailDialog";
 import { groupProgress } from "@/lib/study";
+import { formatTodayLabel, latestPerWord, useDailyNew, useTodayLogs } from "@/lib/today";
 import { useMounted } from "@/lib/useMounted";
 import { useVocab } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
@@ -21,39 +13,17 @@ import { cn } from "@/lib/utils";
 export default function TodayPage() {
   const { loading, byWord } = useVocab();
   const mounted = useMounted();
-  const [dailyNew, setDailyNewState] = useState(20);
+  const [dailyNew] = useDailyNew();
   const [detailWord, setDetailWord] = useState<string | null>(null);
 
-  const logs = useLiveQuery(
-    () => db.studyLog.where("date").equals(todayKey()).toArray(),
-    [],
-    undefined
-  );
-
-  useEffect(() => {
-    getDailyNew().then(setDailyNewState);
-  }, []);
-
-  const words = useMemo(() => {
-    const map = new Map<string, StudyLog>();
-    for (const l of logs ?? []) {
-      const cur = map.get(l.word);
-      if (!cur || l.ts > cur.ts) map.set(l.word, l);
-    }
-    return [...map.values()].sort((a, b) => b.ts - a.ts);
-  }, [logs]);
+  const logs = useTodayLogs();
+  const words = useMemo(() => latestPerWord(logs ?? []), [logs]);
 
   const newCount = words.filter((w) => w.isNew).length;
   const { group, done } = groupProgress(newCount, dailyNew);
   const detailCard = detailWord ? byWord.get(detailWord) : undefined;
 
-  const dateLabel = mounted
-    ? new Date().toLocaleDateString("zh-CN", {
-        month: "long",
-        day: "numeric",
-        weekday: "long",
-      })
-    : "";
+  const dateLabel = mounted ? formatTodayLabel() : "";
 
   return (
     <div className="space-y-6">
@@ -132,15 +102,7 @@ export default function TodayPage() {
 
       {loading && <p className="text-xs text-muted-foreground/70">词库加载中…</p>}
 
-      <Dialog open={detailWord !== null} onOpenChange={(o) => !o && setDetailWord(null)}>
-        <DialogContent className="max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">{detailWord}</DialogTitle>
-            <DialogDescription className="sr-only">单词详情</DialogDescription>
-          </DialogHeader>
-          {detailCard && <WordDetail card={detailCard} />}
-        </DialogContent>
-      </Dialog>
+      <WordDetailDialog card={detailCard ?? null} onClose={() => setDetailWord(null)} />
     </div>
   );
 }

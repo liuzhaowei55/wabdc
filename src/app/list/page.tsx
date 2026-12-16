@@ -3,17 +3,22 @@
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Search } from "lucide-react";
-import { WordDetail } from "@/components/WordDetail";
+import { WordDetailDialog } from "@/components/WordDetailDialog";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { db } from "@/lib/db";
+import { db, type Review } from "@/lib/db";
 import { isMastered } from "@/lib/srs";
 import { LEVELS, type Card } from "@/lib/types";
 import { useVocab } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
 
 const PAGE = 60;
+
+function reviewStateLabel(r: Review | undefined): string {
+  if (!r) return "未学习";
+  if (isMastered(r)) return "已掌握";
+  return `学习中 · 下次复习 ${new Date(r.due).toLocaleDateString("zh-CN")}`;
+}
 
 export default function ListPage() {
   const { cards, loading } = useVocab();
@@ -129,26 +134,15 @@ export default function ListPage() {
         </button>
       )}
 
-      <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-3xl font-semibold tracking-tight">
-              {selected?.word}
-            </DialogTitle>
-          </DialogHeader>
-          {selected && <WordDetail card={selected} />}
-          {selected && (
-            <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-              {(() => {
-                const r = reviewMap.get(selected.word);
-                if (!r) return "未学习";
-                if (isMastered(r)) return "已掌握";
-                return `学习中 · 下次复习 ${new Date(r.due).toLocaleDateString("zh-CN")}`;
-              })()}
-            </p>
-          )}
-        </DialogContent>
-      </Dialog>
+      <WordDetailDialog
+        card={selected}
+        onClose={() => setSelected(null)}
+        titleClassName="text-3xl font-semibold tracking-tight"
+      >
+        <p className="border-t border-border pt-3 text-xs text-muted-foreground">
+          {reviewStateLabel(selected ? reviewMap.get(selected.word) : undefined)}
+        </p>
+      </WordDetailDialog>
     </div>
   );
 }
