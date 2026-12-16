@@ -64,6 +64,14 @@ if (!checkBox || checkBox.y + checkBox.height > 844)
   throw new Error(`拼写检查按钮超出视口: ${JSON.stringify(checkBox)}`);
 log("拼写模式操作按钮同样在一屏内");
 
+// 回归：学习页点 ❎ 返回首页后外壳 padding 恢复（Next Activity 会保留隐藏 learn 节点）
+await page.getByRole("link", { name: "退出学习" }).click();
+await page.getByText(/开始学习 · \d+ 词/).waitFor();
+await page.waitForTimeout(300);
+const pl = await page.evaluate(() => getComputedStyle(document.querySelector("main")).paddingLeft);
+if (pl !== "20px") throw new Error(`返回首页后 padding 未恢复: ${pl}`);
+log("返回首页后 main 左右 padding 恢复 20px");
+
 await browser.close();
 if (errs.length) {
   console.error("页面错误:\n" + errs.join("\n"));

@@ -121,6 +121,17 @@ log("LWW 收敛：旧时间戳推送被正确拒绝");
 // 8. 统计页
 await page.getByRole("link", { name: "统计" }).click();
 await page.getByText("已学").waitFor();
+// useLiveQuery 首帧为 0，轮询等数值落定再断言
+await page.waitForFunction(
+  () => {
+    const card = Array.from(document.querySelectorAll("div.rounded-3xl")).find((d) =>
+      d.textContent?.includes("已学")
+    );
+    return Number(card?.querySelector("p")?.textContent) >= 3;
+  },
+  undefined,
+  { timeout: 8000 }
+);
 const learned = Number(
   await page
     .locator("div.rounded-3xl", { hasText: "已学" })

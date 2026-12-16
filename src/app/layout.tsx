@@ -4,6 +4,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { VocabProvider } from "@/lib/vocab";
 import { TabBar } from "@/components/TabBar";
+import { MainShell } from "@/components/MainShell";
 import { AuthGuard } from "@/components/AuthGuard";
 import { SWRegister } from "@/components/SWRegister";
 
@@ -34,9 +35,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="zh-CN" className={cn("h-full antialiased", inter.variable)}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <VocabProvider>
-          <main className="mx-auto w-full max-w-md flex-1 px-5 pb-28 pt-8 has-[[data-learn]]:p-0">
+          <MainShell>
             <AuthGuard>{children}</AuthGuard>
-          </main>
+          </MainShell>
           <TabBar />
           <SWRegister />
         </VocabProvider>
