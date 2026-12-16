@@ -1,36 +1,91 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 牛津背单词（Oxford 3000–5000）
 
-## Getting Started
+移动端优先的背单词应用：闪卡 + 拼写 + SM-2 间隔重复，黑白极简风格。含账号服务与 SQLite 后端，学习进度云端同步。
 
-First, run the development server:
+## 功能
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **账号**：邮箱密码注册/登录（better-auth），30 天会话；首个注册用户即管理员（或 .env 指定 `ADMIN_EMAIL`）
+- **今日任务**：到期复习 + 每日新词（5–50 可调），连续打卡统计
+- **闪卡学习**：认识 / 模糊 / 不认识三档打分，不认识的词会话内重排
+- **拼写测试**：听发音 + 看中文释义拼单词，自动纠错
+- **词库浏览**：4957 词，按 CEFR（A1–C1）筛选，支持英文/中文搜索，词条详情含英美音标、真人发音、英文释义、例句、中文释义
+- **统计**：已学/掌握/学习中、近 14 天复习量、各级别进度
+- **同步**：每次打分本地 IndexedDB + 服务端 SQLite 双写；离线进 outbox 联网补传；换设备登录自动恢复进度
+
+## 后端
+
+- Next.js API Routes + better-sqlite3，数据库 `data/app.db`（WAL）
+- 表：`user/session/account/verification`（better-auth）+ `reviews`（每用户每词记忆状态）+ `review_events`（每次打分明细：单词/评分/模式/是否新词/时间戳，统计原料）
+- 接口：
+  - `POST /api/sync` 推送 `{events, reviews}`（clientId 幂等去重，last 新者胜）
+  - `GET /api/sync` 拉取当前用户记忆状态
+  - `GET /api/admin/stats` 管理员统计：用户数/总复习次数/活跃天数/近 14 天明细/高频错词 Top50/分用户汇总
+- 原始数据可直接 SQL 查询 `data/app.db`
+
+## 配置
+
+复制 `.env.example` 为 `.env`：
+
+```
+BETTER_AUTH_SECRET=...   # openssl rand -hex 32
+BETTER_AUTH_URL=http://localhost:3000   # 部署时改为实际域名
+ADMIN_EMAIL=             # 留空则首个注册用户为管理员
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 开发
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm install
+pnpm db:migrate   # 初始化 auth 表（自定义表随服务启动自动建）
+pnpm dev          # http://localhost:3000
+pnpm build && pnpm start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+部署需 Node 服务器（`next start`），不再是纯静态站；`data/` 目录需持久化。
 
-## Learn More
+## 数据来源
 
-To learn more about Next.js, take a look at the following resources:
+| 内容 | 来源 |
+| --- | --- |
+| 单词 / 词性 / CEFR 等级 / 英美发音 mp3 | [Oxford 3000 & 5000 官方词表](https://www.oxfordlearnersdictionaries.com/wordlists/oxford3000-5000) |
+| 英美音标 / 英文释义 / 例句 | Oxford Learner's Dictionaries 词条详情页 |
+| 中文释义 | [ECDICT](https://github.com/skywind3000/ECDICT)（开源，MIT） |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+发音为牛津官网音频直链，离线或加载失败时回退浏览器 TTS。词库版权归牛津大学出版社所有，本项目仅供个人学习使用。
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 开发
 
-## Deploy on Vercel
+```bash
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm build && pnpm start
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 数据更新（构建期）
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+# 1. 抓取牛津词表 + 详情页（约 10 分钟，限流 5 并发，支持断点续传，缓存在 data/cache/）
+pnpm tsx scripts/fetch-oxford.ts
+
+# 2. 合并 ECDICT 中文释义（首次需下载完整词典，约 207MB）
+curl -L -o data/ecdict-sqlite-28.zip \
+  https://github.com/skywind3000/ECDICT/releases/download/1.0.28/ecdict-sqlite-28.zip
+unzip -o data/ecdict-sqlite-28.zip -d data/ecdict-sqlite
+node scripts/merge-zh.mjs
+
+# 3. PWA 图标
+node scripts/gen-icons.mjs
+```
+
+产物：`public/data/oxford-vocab.json`（约 3MB，运行时唯一数据依赖）。
+
+## 验证
+
+```bash
+pnpm start &
+node scripts/verify.mjs   # Playwright iPhone 视口跑核心流程，截图存 data/shots/
+```
+
+## 技术栈
+
+Next.js 16（App Router，全静态路由）· shadcn/ui（base-ui · rhea）· Tailwind CSS 4 · Dexie（IndexedDB）· Inter

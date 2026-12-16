@@ -1,69 +1,183 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Flame, Settings2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Slider } from "@/components/ui/slider";
+import { db, getDailyNew, setDailyNew, todayKey } from "@/lib/db";
+import { signOut, useSession } from "@/lib/auth-client";
+import { streak } from "@/lib/study";
+import { useMounted } from "@/lib/useMounted";
+import { useVocab } from "@/lib/vocab";
+
+export default function HomePage() {
+  const { cards, meta, loading } = useVocab();
+  const mounted = useMounted();
+  const router = useRouter();
+  const { data: session } = useSession();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dailyNew, setDailyNewState] = useState(20);
+
+  const reviews = useLiveQuery(() => db.reviews.toArray(), [], undefined);
+  const days = useLiveQuery(() => db.days.toArray(), [], undefined);
+  const today = useLiveQuery(() => db.days.get(todayKey()), [], undefined);
+
+  useEffect(() => {
+    getDailyNew().then(setDailyNewState);
+  }, []);
+
+  const dueCount = useMemo(
+    () =>
+      mounted ? (reviews ?? []).filter((r) => r.due <= Date.now()).length : 0,
+    [reviews, mounted]
+  );
+  const learnedTotal = reviews?.length ?? 0;
+  const newToday = today?.learned ?? 0;
+  const newRemain = Math.max(0, dailyNew - newToday);
+  const newAvailable = Math.max(
+    0,
+    Math.min(newRemain, cards.length - learnedTotal)
+  );
+  const taskTotal = dueCount + newAvailable;
+  const streakDays = mounted ? streak(days ?? []) : 0;
+
+  const dateLabel = mounted
+    ? new Date().toLocaleDateString("zh-CN", {
+        month: "long",
+        day: "numeric",
+        weekday: "long",
+      })
+    : "";
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div className="space-y-8">
+      <header className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+            {dateLabel}
+          </p>
+          <h1 className="mt-2 text-4xl font-semibold tracking-tight">
+            今日任务
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="学习设置"
+          onClick={() => setSettingsOpen(true)}
+          className="mt-1 rounded-full"
+        >
+          <Settings2 />
+        </Button>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-3xl border border-border p-5">
+          <p className="text-xs uppercase tracking-widest text-muted-foreground">
+            待复习
+          </p>
+          <p className="mt-2 text-4xl font-semibold tabular-nums">
+            {loading || reviews === undefined ? "–" : dueCount}
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="rounded-3xl border border-border p-5">
+          <p className="text-xs uppercase tracking-widest text-muted-foreground">
+            新词
+          </p>
+          <p className="mt-2 text-4xl font-semibold tabular-nums">
+            {loading || reviews === undefined ? "–" : newAvailable}
+          </p>
         </div>
-      </main>
+      </div>
+
+      {taskTotal > 0 ? (
+        <Link
+          href="/learn"
+          className="flex h-14 w-full items-center justify-center rounded-full bg-primary text-base font-medium text-primary-foreground transition-opacity active:opacity-80"
+        >
+          开始学习 · {taskTotal} 词
+        </Link>
+      ) : (
+        <div className="flex h-14 w-full items-center justify-center rounded-full border border-border text-base font-medium text-muted-foreground">
+          {loading ? "词库加载中…" : "今日任务已完成"}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between border-t border-border pt-5 text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <Flame className="size-4" />
+          连续打卡 {streakDays} 天
+        </span>
+        <span>
+          已学 {learnedTotal} / {cards.length || "…"} 词
+        </span>
+      </div>
+
+      {meta && (
+        <p className="text-xs leading-relaxed text-muted-foreground/70">
+          词库：Oxford 3000/5000（{meta.words} 词）· 释义/音标/发音来自 Oxford
+          Learner&apos;s Dictionaries，中文释义来自 ECDICT。
+        </p>
+      )}
+
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>学习设置</DialogTitle>
+            <DialogDescription>
+              每日新词数量（复习量由记忆曲线决定）
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-center text-4xl font-semibold tabular-nums">
+              {dailyNew}
+            </p>
+            <Slider
+              min={5}
+              max={50}
+              step={5}
+              value={dailyNew}
+              onValueChange={(v) => {
+                const n = Array.isArray(v) ? v[0] : v;
+                setDailyNewState(n);
+                setDailyNew(n);
+              }}
+            />
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>5</span>
+              <span>50</span>
+            </div>
+          </div>
+          <div className="flex items-center justify-between border-t border-border pt-4">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">当前账号</p>
+              <p className="truncate text-sm font-medium">
+                {session?.user.email}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="shrink-0 rounded-full"
+              onClick={async () => {
+                await signOut();
+                router.replace("/auth");
+              }}
+            >
+              退出登录
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
