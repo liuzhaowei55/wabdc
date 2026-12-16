@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    image: wabdc:latest
+    container_name: wabdc
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    # 配置（.env）、数据库（app.db*）、备份（backups/）、日志（logs/）全部在 ./data 下，整个目录拷走即迁移/备份
+    env_file:
+      - ./data/.env
+    environment:
+      NODE_ENV: production
+    volumes:
+      - ./data:/app/data

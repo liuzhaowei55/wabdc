@@ -23,26 +23,65 @@
   - `GET /api/admin/stats` 管理员统计：用户数/总复习次数/活跃天数/近 14 天明细/高频错词 Top50/分用户汇总
 - 原始数据可直接 SQL 查询 `data/app.db`
 
-## 配置
+## 配置与数据目录
 
-复制 `.env.example` 为 `.env`：
+所有本地可变的文件都集中在 `data/`，**整个目录拷走即备份、即迁移**：
+
+| 路径                                    | 内容                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `data/.env`                             | 配置（由 `data/.env.example` 复制而来；`.env.example` 入库，`.env` 不入库） |
+| `data/app.db`（+ `-wal`/`-shm`）        | SQLite 数据库（账号 + 学习进度 + 统计）                                     |
+| `data/backups/`                         | `pnpm db:backup` 生成的数据库快照                                           |
+| `data/logs/`                            | 运行日志                                                                    |
+| `data/cache/`、`data/ecdict-sqlite/` 等 | 仅数据抓取脚本用到的缓存/源词典，运行时不依赖                               |
 
 ```
-BETTER_AUTH_SECRET=...   # openssl rand -hex 32
-BETTER_AUTH_URL=http://localhost:3000   # 部署时改为实际域名
-ADMIN_EMAIL=             # 留空则首个注册用户为管理员
+# data/.env
+BETTER_AUTH_SECRET=...                   # openssl rand -hex 32
+BETTER_AUTH_URL=http://localhost:3000    # 部署时改为实际访问地址（如 https://vocab.example.com 或 http://192.168.x.x:3000）
+ADMIN_EMAIL=                             # 留空则首个注册用户为管理员
+TRUSTED_ORIGINS=                         # 额外可信来源（逗号分隔），手机走局域网 IP 时把 http://<IP>:3000 填进来
 ```
 
-## 开发
+## 本地运行
 
 ```bash
 pnpm install
-pnpm db:migrate   # 初始化 auth 表（自定义表随服务启动自动建）
-pnpm dev          # http://localhost:3000
-pnpm build && pnpm start
+cp data/.env.example data/.env   # 首次：填好 BETTER_AUTH_SECRET 等
+pnpm db:migrate                  # 初始化 auth 表（自定义表随服务启动自动建；重复执行安全）
+pnpm dev                         # http://localhost:3000
+pnpm build && pnpm start         # 生产模式（脚本会自动加载 data/.env）
+pnpm db:backup                   # 运行中也能热备份 → data/backups/app-<时间戳>.db
 ```
 
-部署需 Node 服务器（`next start`），不再是纯静态站；`data/` 目录需持久化。
+## Docker 部署（推荐用于迁移/备份）
+
+```bash
+# 1. 首次准备配置与数据目录（已有 data/ 直接复用）
+cp data/.env.example data/.env   # 填 BETTER_AUTH_SECRET / BETTER_AUTH_URL / TRUSTED_ORIGINS
+# 2. 构建并启动（compose 挂载 ./data:/app/data，容器启动时自动建表/迁移，幂等）
+docker compose up -d --build
+# 3. 查看状态 / 日志
+docker compose ps
+docker compose logs -f app
+
+# 备份（在线一致性快照）
+docker compose exec app node scripts/backup.mjs   # → data/backups/app-<时间戳>.db
+# 或直接拷贝 data/backups/ 下最新文件
+
+# 恢复
+docker compose stop app
+cp data/backups/app-<时间戳>.db data/app.db && rm -f data/app.db-wal data/app.db-shm
+docker compose start app
+
+# 迁移到另一台机器：带上整个 data/（含 .env、app.db、backups）和 docker-compose.yml / 代码，执行
+docker compose up -d --build   # 或把已构建镜像 docker save wabdc:latest | gzip > wabdc.tar.gz 传过去 docker load
+```
+
+- 镜像内 `/app/data` 为唯一数据卷（`VOLUME /app/data`），代码在镜像里只读使用；升级只换镜像，数据不动。
+- 端口 3000；`BETTER_AUTH_URL` 要与实际访问地址一致，手机通过局域网 IP 访问时把该地址同时写入 `BETTER_AUTH_URL` 或 `TRUSTED_ORIGINS`。
+- 基础镜像 `node:26-trixie-slim`：Node.js 26 LTS + Debian 13；容器内 `TZ=Asia/Shanghai`，健康检查为 `GET /`。
+- 如本机 `docker` 缺少 compose 插件（如 Kiri 的 docker），可直接用二进制：`docker build -t wabdc:latest .`，`docker run -d --name wabdc -p 3000:3000 --env-file data/.env -v "$PWD/data:/app/data" --restart unless-stopped wabdc:latest`。
 
 ## 数据来源
 
@@ -89,4 +128,4 @@ node scripts/verify.mjs   # Playwright iPhone 视口跑核心流程，截图存 
 
 ## 技术栈
 
-Next.js 16（App Router，全静态路由）· shadcn/ui（base-ui · rhea）· Tailwind CSS 4 · Dexie（IndexedDB）· Inter
+Next.js 16（App Router，全静态路由）· shadcn/ui（base-ui · rhea）· Tailwind CSS 4 · Dexie（IndexedDB）· Inter · Docker 镜像 Node.js 26 LTS（Debian 13）

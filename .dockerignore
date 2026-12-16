@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.gitignore
+data
+data-fetch.log
+.env
+.env.*
+.vercel
+coverage
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+AGENTS.md
+README.md

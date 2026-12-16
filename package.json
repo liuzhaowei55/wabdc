@@ -3,15 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "node --env-file-if-exists=data/.env node_modules/next/dist/bin/next dev",
+    "build": "node --env-file-if-exists=data/.env node_modules/next/dist/bin/next build",
+    "start": "node --env-file-if-exists=data/.env node_modules/next/dist/bin/next start",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
-    "db:migrate": "node --env-file=.env --import tsx scripts/migrate.mts",
-    "verify": "node scripts/verify.mjs"
+    "db:migrate": "node --env-file-if-exists=data/.env --import tsx scripts/migrate.mts",
+    "verify": "node scripts/verify.mjs",
+    "db:backup": "node scripts/backup.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -36,6 +37,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "cheerio": "^1.2.0",
+    "esbuild": "0.28.2",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "playwright": "^1.66.0",
