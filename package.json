@@ -1,6 +1,6 @@
 {
   "name": "oxford-vocab",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": true,
   "scripts": {
     "dev": "node --env-file-if-exists=data/.env node_modules/next/dist/bin/next dev",
@@ -13,7 +13,8 @@
     "db:migrate": "node --env-file-if-exists=data/.env --import tsx scripts/migrate.mts",
     "verify": "node scripts/verify.mjs",
     "db:backup": "node scripts/backup.mjs",
-    "verify:migrate": "node --import tsx scripts/verify-migrations.mts"
+    "verify:migrate": "node --import tsx scripts/verify-migrations.mts",
+    "docker:push": "node scripts/docker-push.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

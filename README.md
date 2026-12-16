@@ -83,6 +83,13 @@ docker compose up -d --build   # 或把已构建镜像 docker save wabdc:latest 
 - 基础镜像 `node:26-trixie-slim`：Node.js 26 LTS + Debian 13；容器内 `TZ=Asia/Shanghai`，健康检查为 `GET /`。
 - 如本机 `docker` 缺少 compose 插件（如 Kiri 的 docker），可直接用二进制：`docker build -t wabdc:latest .`，`docker run -d --name wabdc -p 3000:3000 --env-file data/.env -v "$PWD/data:/app/data" --restart unless-stopped wabdc:latest`。
 
+### 镜像发布（版本号规则）
+
+- 镜像只按 `package.json` 的 `version` 打 tag 推送，**不推 `latest`**；仓库地址 `registry.cn-hongkong.aliyuncs.com/liuzhaowei55/wabdc`。
+- 每次需要推送前检查并提升 `package.json` 的 `version`（语义化：修 bug 升 patch、加功能升 minor、破坏性升级 major），例如 `0.0.1 → 0.0.2`。
+- 执行 `pnpm docker:push`：自动构建 `wabdc:<version>`、检查远端同名 tag（已存在则拒绝，强制先升版本）、推送到 `<仓库>:<version>`。可用 `IMAGE_REPO` 覆盖仓库地址。
+- 线上更新：`docker pull <仓库>:<version>`，停旧容器、用同一个 `data/` 卷启动新版本镜像。
+
 ## Schema 升级（迁移）
 
 **服务端 SQLite（`data/app.db`）** 分两类表，各自版本化、幂等：
