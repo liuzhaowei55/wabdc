@@ -104,8 +104,9 @@ const { reviews, days } = await syncRes.json();
 if (reviews.length < 3) throw new Error(`服务端 reviews 不足: ${reviews.length}`);
 if (!days?.length) throw new Error("服务端 daily_stats 为空");
 log(`游客数据已归属账号：reviews=${reviews.length} days=${days.length}`);
-await page.getByText(/今日已背 · 3 词/).waitFor({ timeout: 10000 });
-log("今日已背列表：登录后 pull 补传当日 3 词");
+await page.goto(`${BASE}/today`, { waitUntil: "networkidle" });
+await page.getByText(/共 3 词/).waitFor({ timeout: 10000 });
+log("今日已背页面：登录后 pull 补传当日 3 词");
 
 // 7. LWW：旧时间戳推送不得覆盖
 const target = reviews[0];
@@ -317,17 +318,22 @@ await context.setOffline(false);
     await p.getByText(/开始学习 · \d+ 词/).click();
     await p.getByRole("button", { name: "显示释义" }).click();
     await p.getByRole("button", { name: "认识", exact: true }).click();
-    await p.getByRole("link", { name: /退出学习|返回首页/ }).first().click();
-    await p.getByText(/今日已背/).waitFor();
+    await p
+      .getByRole("link", { name: /退出学习|返回首页/ })
+      .first()
+      .click();
+    await p.getByRole("link", { name: /今日已背/ }).waitFor();
   }
   await p.getByText(/第 2 组 · 0\/2/).waitFor();
   await p.getByText(/开始学习 · 2 词/).waitFor();
-  await p.getByText(/今日已背 · 2 词/).waitFor();
   log("组滚动：背完一组立即开放下一组（第 2 组 · 0/2）");
+  await p.getByRole("link", { name: /今日已背/ }).click();
+  await p.getByText(/共 2 词 · 新词 2/).waitFor();
+  log("今日已背独立页面：按时间展示 2 词，首页不再内嵌列表");
   await ctx.setOffline(true);
   await p.reload({ waitUntil: "domcontentloaded" });
-  await p.getByText(/今日已背 · 2 词/).waitFor({ timeout: 15000 });
-  log("今日已背列表离线可见（本地 studyLog）");
+  await p.getByText(/共 2 词 · 新词 2/).waitFor({ timeout: 15000 });
+  log("今日已背页面离线可见（本地 studyLog）");
   await ctx.setOffline(false);
   await ctx.close();
 }

@@ -1,9 +1,10 @@
 /* local-first 离线壳：导航 network-first 回退缓存；静态资源 cache-first；API 不缓存 */
-const VERSION = "oxford-v1";
+const VERSION = "oxford-v2";
 const SHELL = [
   "/",
   "/list",
   "/stats",
+  "/today",
   "/learn",
   "/auth",
   "/data/oxford-vocab.json",
