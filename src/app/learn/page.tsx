@@ -193,13 +193,7 @@ export default function LearnPage() {
       {mode === "flash" ? (
         <>
           {/* 卡面用 div：button 嵌套 button 属无效 HTML，内层发音按钮点击会失效 */}
-          <div
-            onClick={flipped ? undefined : () => setFlipped(true)}
-            className={cn(
-              "min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6 text-left",
-              !flipped && "cursor-pointer"
-            )}
-          >
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6 text-left">
             {!flipped ? (
               <div className="flex min-h-full flex-col items-center justify-center gap-5 text-center">
                 <div className="flex gap-2">
@@ -223,7 +217,6 @@ export default function LearnPage() {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground/60">点击卡片查看释义</p>
               </div>
             ) : (
               <div className="space-y-5">

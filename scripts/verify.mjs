@@ -57,6 +57,12 @@ await shot("07-offline-home");
 await page.getByText(/开始学习 · \d+ 词/).click();
 await page.getByRole("button", { name: "显示释义" }).waitFor();
 await shot("03-flash-front");
+// 卡面不可点：点卡片不翻面，只有「显示释义」按钮能翻
+await page.locator("[data-learn] div.overflow-y-auto").click();
+await page.waitForTimeout(200);
+if (!(await page.getByRole("button", { name: "显示释义" }).isVisible()))
+  throw new Error("点卡片不应翻面");
+log("闪卡仅按钮翻面：点卡片不翻面，显示释义按钮仍在");
 await page.getByRole("button", { name: "显示释义" }).click();
 await page.getByRole("button", { name: "认识", exact: true }).waitFor();
 await shot("04-flash-back");
