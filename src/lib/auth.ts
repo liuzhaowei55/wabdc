@@ -1,11 +1,17 @@
 import { betterAuth } from "better-auth";
 import { sqlite } from "./server-db";
 
+const baseOrigin = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+const extraOrigins = (process.env.TRUSTED_ORIGINS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 export const auth = betterAuth({
   database: sqlite,
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
-  trustedOrigins: [process.env.BETTER_AUTH_URL ?? "http://localhost:3000"],
+  baseURL: baseOrigin,
+  trustedOrigins: [baseOrigin, "http://localhost:3000", ...extraOrigins],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
