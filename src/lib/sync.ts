@@ -1,6 +1,6 @@
 "use client";
 
-import { db, type DayLog, type Review } from "./db";
+import { db, todayKey, type DayLog, type Review } from "./db";
 import { isNewer } from "./srs";
 
 export interface GradeEvent {
@@ -65,12 +65,25 @@ export async function enqueueGrade(event: GradeEvent, review: Review, day: DayLo
   void flushOutbox();
 }
 
-/** 拉取服务端副本，按统一 LWW 规则合并进本地真值 */
+/** 拉取服务端副本，按统一 LWW 规则合并进本地真值；当日 events 补进今日已背列表 */
 export async function pullAndMerge() {
-  const res = await fetch("/api/sync");
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const res = await fetch(`/api/sync?since=${startOfDay.getTime()}`);
   if (!res.ok) return;
-  const { reviews, days } = (await res.json()) as { reviews: Review[]; days: DayLog[] };
-  await db.transaction("rw", db.reviews, db.dayLogs, async () => {
+  const { reviews, days, events } = (await res.json()) as {
+    reviews: Review[];
+    days: DayLog[];
+    events?: {
+      clientId: string;
+      word: string;
+      quality: number;
+      mode: string;
+      isNew: number;
+      ts: number;
+    }[];
+  };
+  await db.transaction("rw", db.reviews, db.dayLogs, db.studyLog, async () => {
     for (const r of reviews) {
       const local = await db.reviews.get(r.word);
       if (!local || isNewer(r, local)) await db.reviews.put(r);
@@ -86,16 +99,28 @@ export async function pullAndMerge() {
         });
       }
     }
+    for (const e of events ?? []) {
+      await db.studyLog.put({
+        clientId: e.clientId,
+        date: todayKey(new Date(e.ts)),
+        word: e.word,
+        ts: e.ts,
+        mode: e.mode,
+        quality: e.quality,
+        isNew: !!e.isNew,
+      });
+    }
   });
   await db.kv.put({ key: "lastSyncAt", value: Date.now() });
 }
 
 /** 清空本机学习数据（切换账号时用） */
 export async function clearLocalStudyData() {
-  await db.transaction("rw", db.reviews, db.dayLogs, db.outbox, async () => {
+  await db.transaction("rw", db.reviews, db.dayLogs, db.outbox, db.studyLog, async () => {
     await db.reviews.clear();
     await db.dayLogs.clear();
     await db.outbox.clear();
+    await db.studyLog.clear();
   });
 }
 

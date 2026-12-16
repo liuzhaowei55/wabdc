@@ -44,12 +44,23 @@ export interface AudioBlob {
   ts: number; // LRU 最近使用
 }
 
+export interface StudyLog {
+  clientId: string; // 主键：与 review_events.clientId 一致，pull 补传去重
+  date: string; // YYYY-MM-DD
+  word: string;
+  ts: number;
+  mode: string;
+  quality: number;
+  isNew: boolean;
+}
+
 class VocabDB extends Dexie {
   reviews!: Table<Review, string>;
   dayLogs!: Table<DayLog, [string, string]>;
   kv!: Table<Kv, string>;
   outbox!: Table<OutboxItem, number>;
   audio!: Table<AudioBlob, string>;
+  studyLog!: Table<StudyLog, string>;
 
   constructor() {
     super("oxford-vocab");
@@ -113,6 +124,15 @@ class VocabDB extends Dexie {
         const old = await tx.table("days").toCollection().toArray();
         await tx.table("dayLogs").bulkPut(old.map((d) => ({ ...d, device: d.device ?? device })));
       });
+    // 今日已背列表：只加表不改主键，旧库升级安全
+    this.version(6).stores({
+      reviews: "&word, due",
+      dayLogs: "&[date+device], date",
+      kv: "&key",
+      outbox: "++id",
+      audio: "&url, ts",
+      studyLog: "&clientId, date, ts",
+    });
   }
 }
 

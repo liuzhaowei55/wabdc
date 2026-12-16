@@ -14,21 +14,29 @@ import {
 } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
 import { SyncStatus } from "@/components/SyncStatus";
-import { db, getDailyNew, setDailyNew, todayKey } from "@/lib/db";
+import { WordDetail } from "@/components/WordDetail";
+import { db, getDailyNew, setDailyNew, todayKey, type StudyLog } from "@/lib/db";
 import { signOut, useSession } from "@/lib/auth-client";
-import { streak } from "@/lib/study";
+import { groupProgress, streak } from "@/lib/study";
 import { useMounted } from "@/lib/useMounted";
 import { useVocab } from "@/lib/vocab";
+import { cn } from "@/lib/utils";
 
 export default function HomePage() {
-  const { cards, meta, loading } = useVocab();
+  const { cards, meta, loading, byWord } = useVocab();
   const mounted = useMounted();
   const { data: session } = useSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [detailWord, setDetailWord] = useState<string | null>(null);
   const [dailyNew, setDailyNewState] = useState(20);
 
   const reviews = useLiveQuery(() => db.reviews.toArray(), [], undefined);
   const days = useLiveQuery(() => db.dayLogs.toArray(), [], undefined);
+  const todayLogs = useLiveQuery(
+    () => db.studyLog.where("date").equals(todayKey()).toArray(),
+    [],
+    undefined
+  );
 
   useEffect(() => {
     getDailyNew().then(setDailyNewState);
@@ -46,10 +54,21 @@ export default function HomePage() {
         : 0,
     [days, mounted]
   );
-  const newRemain = Math.max(0, dailyNew - newToday);
+  const newRemain = Math.max(0, dailyNew - (newToday % dailyNew));
   const newAvailable = Math.max(0, Math.min(newRemain, cards.length - learnedTotal));
   const taskTotal = dueCount + newAvailable;
   const streakDays = mounted ? streak(days ?? []) : 0;
+  const { group, done } = groupProgress(newToday, dailyNew);
+
+  const todayWords = useMemo(() => {
+    const map = new Map<string, StudyLog>();
+    for (const l of todayLogs ?? []) {
+      const cur = map.get(l.word);
+      if (!cur || l.ts > cur.ts) map.set(l.word, l);
+    }
+    return [...map.values()].sort((a, b) => b.ts - a.ts);
+  }, [todayLogs]);
+  const detailCard = detailWord ? byWord.get(detailWord) : undefined;
 
   const dateLabel = mounted
     ? new Date().toLocaleDateString("zh-CN", {
@@ -91,6 +110,9 @@ export default function HomePage() {
           <p className="mt-2 text-4xl font-semibold tabular-nums">
             {loading || reviews === undefined ? "–" : newAvailable}
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            第 {group} 组 · {done}/{dailyNew}
+          </p>
         </div>
       </div>
 
@@ -119,12 +141,59 @@ export default function HomePage() {
         </span>
       </div>
 
+      {mounted && todayWords.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-medium">今日已背 · {todayWords.length} 词</h2>
+          <ul className="divide-y divide-border rounded-3xl border border-border">
+            {todayWords.map((l) => (
+              <li key={l.word}>
+                <button
+                  type="button"
+                  onClick={() => setDetailWord(l.word)}
+                  className="flex w-full items-center justify-between px-5 py-3 text-left transition-colors active:bg-muted"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="text-base font-medium">{l.word}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10px]",
+                        l.isNew
+                          ? "bg-primary text-primary-foreground"
+                          : "border border-border text-muted-foreground"
+                      )}
+                    >
+                      {l.isNew ? "新词" : "复习"}
+                    </span>
+                  </span>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {new Date(l.ts).toLocaleTimeString("zh-CN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {meta && (
         <p className="text-xs leading-relaxed text-muted-foreground/70">
           词库：Oxford 3000/5000（{meta.words} 词）· 释义/音标/发音来自 Oxford Learner&apos;s
           Dictionaries，中文释义来自 ECDICT。
         </p>
       )}
+
+      <Dialog open={detailWord !== null} onOpenChange={(o) => !o && setDetailWord(null)}>
+        <DialogContent className="max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-2xl">{detailWord}</DialogTitle>
+            <DialogDescription className="sr-only">单词详情</DialogDescription>
+          </DialogHeader>
+          {detailCard && <WordDetail card={detailCard} />}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent>

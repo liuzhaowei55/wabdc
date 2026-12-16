@@ -15,7 +15,17 @@ export async function GET(req: NextRequest) {
   const days = sqlite
     .prepare("SELECT date,deviceId as device,reviewed,learned FROM daily_stats WHERE userId=?")
     .all(user.id);
-  return NextResponse.json({ reviews, days });
+  // since：客户端当日起始时间戳，用于补传今日已背列表（跨设备/历史回填）
+  const since = Number(req.nextUrl.searchParams.get("since") ?? 0);
+  const events =
+    since > 0
+      ? sqlite
+          .prepare(
+            "SELECT clientId,word,quality,mode,isNew,ts FROM review_events WHERE userId=? AND ts>=?"
+          )
+          .all(user.id, since)
+      : [];
+  return NextResponse.json({ reviews, days, events });
 }
 
 export async function POST(req: NextRequest) {

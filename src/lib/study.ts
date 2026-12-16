@@ -23,7 +23,8 @@ export async function buildQueue(
 
   const days = await db.dayLogs.where("date").equals(todayKey()).toArray();
   const learnedToday = days.reduce((s, d) => s + d.learned, 0);
-  const remainNew = Math.max(0, dailyNew - learnedToday);
+  // 以每日新词数为一组：背完一组立即开放下一组
+  const remainNew = Math.max(0, dailyNew - (learnedToday % dailyNew));
   const fresh = cards
     .filter((c) => !reviewMap.has(c.word))
     .sort((a, b) => levelRank(a.level) - levelRank(b.level) || a.word.localeCompare(b.word))
@@ -37,6 +38,11 @@ export async function buildQueue(
   }
   for (const c of fresh) queue.push({ card: c, isNew: true });
   return queue;
+}
+
+/** 组进度：组号从 1 起，done 为本组已背新词数 */
+export function groupProgress(learnedToday: number, dailyNew: number) {
+  return { group: Math.floor(learnedToday / dailyNew) + 1, done: learnedToday % dailyNew };
 }
 
 /** 打分：本地先写（真值）→ outbox 异步同步 */
@@ -56,18 +62,24 @@ export async function gradeWord(
   if (isNew && !prev) day.learned += 1;
   await db.dayLogs.put(day);
 
-  await enqueueGrade(
-    {
-      clientId: nanoid(),
-      word,
-      quality,
-      mode,
-      isNew: isNew && !prev,
-      ts: Date.now(),
-    },
-    next,
-    day
-  );
+  const event = {
+    clientId: nanoid(),
+    word,
+    quality,
+    mode,
+    isNew: isNew && !prev,
+    ts: Date.now(),
+  };
+  await db.studyLog.put({
+    clientId: event.clientId,
+    date: todayKey(),
+    word,
+    ts: event.ts,
+    mode,
+    quality,
+    isNew: event.isNew,
+  });
+  await enqueueGrade(event, next, day);
 }
 
 /** 连续打卡天数（跨设备聚合；今天还没学则从昨天往前算） */

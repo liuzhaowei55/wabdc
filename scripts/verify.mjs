@@ -104,6 +104,8 @@ const { reviews, days } = await syncRes.json();
 if (reviews.length < 3) throw new Error(`服务端 reviews 不足: ${reviews.length}`);
 if (!days?.length) throw new Error("服务端 daily_stats 为空");
 log(`游客数据已归属账号：reviews=${reviews.length} days=${days.length}`);
+await page.getByText(/今日已背 · 3 词/).waitFor({ timeout: 10000 });
+log("今日已背列表：登录后 pull 补传当日 3 词");
 
 // 7. LWW：旧时间戳推送不得覆盖
 const target = reviews[0];
@@ -233,7 +235,16 @@ await context.setOffline(false);
       .getByRole("button", { name: register ? "注册并开始" : "登录", exact: true })
       .last()
       .click();
-    await p.getByText(/开始学习 · \d+ 词|今日任务已完成/).waitFor({ timeout: 15000 });
+    try {
+      await p.getByText(/开始学习 · \d+ 词|今日任务已完成/).waitFor({ timeout: 8000 });
+    } catch {
+      // 账号已存在（上轮残留）：回退登录
+      await p.getByRole("button", { name: "登录", exact: true }).first().click();
+      await p.getByPlaceholder("邮箱").fill(EMAIL2);
+      await p.getByPlaceholder("密码（至少 8 位）").fill(PASS);
+      await p.getByRole("button", { name: "登录", exact: true }).last().click();
+      await p.getByText(/开始学习 · \d+ 词|今日任务已完成/).waitFor({ timeout: 15000 });
+    }
   };
   // 独立浏览器实例：与主流程的 setOffline 网络模拟隔离
   const browser2 = await chromium.launch();
@@ -276,6 +287,49 @@ await context.setOffline(false);
   await ctxA.close();
   await ctxB.close();
   await browser2.close();
+}
+
+// 12. 组滚动 + 今日列表离线：dailyNew=2 背完一组 → 开放第 2 组；列表离线可见
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  await p.goto(BASE, { waitUntil: "networkidle" });
+  await p.evaluate(
+    () =>
+      new Promise((res, rej) => {
+        const rq = indexedDB.open("oxford-vocab");
+        rq.onsuccess = () => {
+          const db = rq.result;
+          const tx = db.transaction("kv", "readwrite");
+          tx.objectStore("kv").put({ key: "dailyNew", value: 2 });
+          tx.oncomplete = () => {
+            db.close();
+            res();
+          };
+          tx.onerror = () => rej(tx.error);
+        };
+        rq.onerror = () => rej(rq.error);
+      })
+  );
+  await p.reload({ waitUntil: "networkidle" });
+  await p.getByText(/开始学习 · 2 词/).waitFor();
+  for (let i = 0; i < 2; i++) {
+    await p.getByText(/开始学习 · \d+ 词/).click();
+    await p.getByRole("button", { name: "显示释义" }).click();
+    await p.getByRole("button", { name: "认识", exact: true }).click();
+    await p.getByRole("link", { name: /退出学习|返回首页/ }).first().click();
+    await p.getByText(/今日已背/).waitFor();
+  }
+  await p.getByText(/第 2 组 · 0\/2/).waitFor();
+  await p.getByText(/开始学习 · 2 词/).waitFor();
+  await p.getByText(/今日已背 · 2 词/).waitFor();
+  log("组滚动：背完一组立即开放下一组（第 2 组 · 0/2）");
+  await ctx.setOffline(true);
+  await p.reload({ waitUntil: "domcontentloaded" });
+  await p.getByText(/今日已背 · 2 词/).waitFor({ timeout: 15000 });
+  log("今日已背列表离线可见（本地 studyLog）");
+  await ctx.setOffline(false);
+  await ctx.close();
 }
 
 await browser.close();
