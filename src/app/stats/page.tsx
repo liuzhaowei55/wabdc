@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Flame } from "lucide-react";
+import { ChevronRight, Flame } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { aggregateDays, db, todayKey } from "@/lib/db";
 import { isMastered } from "@/lib/srs";
@@ -69,6 +70,17 @@ export default function StatsPage() {
           </div>
         ))}
       </div>
+
+      <Link
+        href="/calendar"
+        className="flex items-center justify-between rounded-3xl border border-border px-5 py-4 transition-colors active:bg-muted"
+      >
+        <span>
+          <span className="block text-sm font-medium">学习日历</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">查看每日背词记录与打卡</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
 
       <section className="space-y-4">
         <div className="flex items-center justify-between">

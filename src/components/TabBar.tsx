@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, CalendarCheck, CalendarDays, TrendingUp } from "lucide-react";
+import { BookOpen, CalendarCheck, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const tabs = [
   { href: "/", label: "今日", icon: CalendarCheck },
   { href: "/list", label: "词库", icon: BookOpen },
-  { href: "/calendar", label: "日历", icon: CalendarDays },
   { href: "/stats", label: "统计", icon: TrendingUp },
 ] as const;
 
@@ -19,7 +18,7 @@ export function TabBar() {
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/90 backdrop-blur pb-safe">
       <div className="mx-auto flex max-w-md items-stretch">
         {tabs.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
+          const active = pathname === href || (href === "/stats" && pathname === "/calendar");
           return (
             <Link
               key={href}
