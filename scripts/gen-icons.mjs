@@ -58,6 +58,7 @@ async function render(size, rounded) {
 for (const [file, size, rounded] of [
   [path.join(pub, "icons/icon-192.png"), 192, true],
   [path.join(pub, "icons/icon-512.png"), 512, true],
+  [path.join(pub, "icons/icon-512-maskable.png"), 512, false],
   [path.join(pub, "apple-touch-icon.png"), 180, false],
   [path.join(process.cwd(), "src/app/icon.png"), 48, false],
 ]) {

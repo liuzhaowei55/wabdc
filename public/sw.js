@@ -1,5 +1,5 @@
 /* local-first 离线壳：导航 network-first 回退缓存；静态资源 cache-first；API 不缓存 */
-const VERSION = "oxford-v6";
+const VERSION = "oxford-v7";
 const SHELL = [
   "/",
   "/list",
@@ -12,6 +12,7 @@ const SHELL = [
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/icon-512-maskable.png",
   "/apple-touch-icon.png",
 ];
 

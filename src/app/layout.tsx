@@ -14,7 +14,6 @@ export const metadata: Metadata = {
   title: "牛津背单词 · Oxford 3000–5000",
   description:
     "基于 Oxford 3000/5000 词表的移动端背单词应用：闪卡、拼写、间隔重复，音标与真人发音。",
-  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     title: "背单词",
