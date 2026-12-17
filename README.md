@@ -80,7 +80,7 @@ docker compose up -d --build   # 或把已构建镜像 docker save wabdc:latest 
 - **免配置**：`docker compose up -d` 或 `docker run -v <目录>:/app/data` 即可。首次启动若未设置 `BETTER_AUTH_SECRET`，`migrate.mjs` 自动生成随机密钥并写入 `data/.env`（权限 600），之后重启沿用同一密钥；已有 `data/.env` 会被加载但不被覆盖。
 - 端口 3000；默认 `BETTER_AUTH_URL=http://localhost:3000`，本机与私有局域网（`localhost`、`127.0.0.1`、`10.*`、`172.16-31.*`、`192.168.*` 任意端口）默认作为可信来源，同一 WiFi 手机访问无需配置。对外域名部署时再通过环境变量或 `data/.env` 设置 `BETTER_AUTH_URL` 和 `TRUSTED_ORIGINS`（环境变量优先级高于 `data/.env`）。
 - 基础镜像 `node:26-trixie-slim`：Node.js 26 LTS + Debian 13；容器内 `TZ=Asia/Shanghai`，健康检查为 `GET /`。
-- 镜像按 Next.js 官方 with-docker 示例构建：`next.config.ts` 开启 `output: "standalone"`，runner 只复制 `.next/standalone`、`.next/static`、`public` 和迁移脚本（不再是全量 `node_modules`）；原生模块 `better-sqlite3` 通过 `outputFileTracingIncludes` 显式包含，且只保留 Linux 预编译二进制。
+- 镜像按 Next.js 官方 with-docker 示例构建：`next.config.ts` 开启 `output: "standalone"`，runner 只复制 `.next/standalone`、`.next/static`、`public`、`drizzle/` 迁移文件和迁移脚本（不再是全量 `node_modules`）；原生模块 `better-sqlite3` 通过 `outputFileTracingIncludes` 显式包含，且只保留 Linux 预编译二进制。
 - 容器以非 root 的 `node` 用户运行：入口脚本 `scripts/docker-entrypoint.sh` 先以 root 修正 `/app/data` 权限再降权，迁移完成后 `exec` 启动 `server.js`，SIGTERM 可直达 Next 进程。
 - **架构**：`pnpm docker:push` 默认构建 `linux/amd64`（云服务器架构，在 Apple Silicon 上自动走模拟构建），可用 `IMAGE_PLATFORM` 覆盖（如 `linux/arm64`）；如本机 `docker` 缺少 compose 插件（如 Kiri 的 docker），可直接用二进制：`docker build --platform linux/amd64 -t wabdc:local .`，`docker run -d --name wabdc -p 3000:3000 -v "$PWD/data:/app/data" --restart unless-stopped wabdc:local`。
 
@@ -95,11 +95,11 @@ docker compose up -d --build   # 或把已构建镜像 docker save wabdc:latest 
 
 **服务端 SQLite（`data/app.db`）** 分两类表，各自版本化、幂等：
 
-- 自定义表（`reviews` / `review_events` / `daily_stats`）：迁移定义在 `src/lib/migrations.ts` 的 `MIGRATIONS` 数组，按 `PRAGMA user_version` 记录版本；`runMigrations()` 在 `server-db.ts` 打开连接时自动跑，且在**单一写事务（`BEGIN IMMEDIATE`）内读取版本号并依次执行全部未应用的迁移**——无论旧库落后多少个版本都一次补齐（A→B→C→D 直接切 D 镜像即可，无需起中间版本），失败整体回滚、版本号不变，并发进程串行等待后直接跳过。
-  - 新增变更：在 `MIGRATIONS` 末尾追加 `{ version: N+1, name, up(db) }`，**不修改已发布的迁移**；风格上只做加法（`CREATE TABLE/INDEX`、`ALTER TABLE ADD COLUMN` 带默认值），删改走「先加新 → 回填 → 下版本清理」。
-  - 每次变更在 `scripts/verify-migrations.mts` 补断言：`pnpm verify:migrate`（全新库 / 旧库补列 / 幂等 / 多版本顺序 / A→D 跨多版本直跳 / 失败回滚）。
-- better-auth 表（`user` / `session` / `account` / `verification`）：由 `scripts/migrate.mts` 调 `getMigrations(auth.options)` 按当前实际表结构自动补齐差异（同样支持跳版本）；`pnpm db:migrate` 或 Docker 容器启动时执行（`node migrate.mjs`），且 `migrate.mjs && next start` 保证迁移成功前不对外服务。
-- 升级前自动快照：`migrate.mjs` 发现库已有表且版本落后（或缺少 auth 表）时，先用 SQLite 在线 backup 写 `data/backups/pre-migrate-v<旧>-to-v<新>-<时间戳>.db`，再做迁移；全新空库跳过。
+- 业务表（`reviews` / `review_events` / `daily_stats`）：使用 Drizzle 迁移，schema 在 `src/db/app-schema.ts`，迁移文件在 `drizzle/`（`drizzle-kit generate` 生成，`__drizzle_migrations` 记录已应用版本）；`runMigrations()` 调 Drizzle migrator，在 `server-db.ts` 打开连接时自动跑——无论旧库落后多少个版本都一次补齐（A→B→C→D 直接切 D 镜像即可，无需起中间版本），失败整体回滚；基线迁移使用 `IF NOT EXISTS`，旧库（无 `__drizzle_migrations`）无损接入，更老的缺 `device` 列库会自动补列。
+  - 新增变更：修改 `src/db/app-schema.ts` 后执行 `pnpm exec drizzle-kit generate`，**不修改已发布的迁移**；风格上只做加法（`CREATE TABLE/INDEX`、`ALTER TABLE ADD COLUMN` 带默认值），删改走「先加新 → 回填 → 下版本清理」。
+  - 每次变更在 `scripts/verify-migrations.mts` 补断言：`pnpm verify:migrate`（全新库 / 旧库接入 / 旧库补列 / 幂等 / A→D 跨多版本直跳 / 失败回滚）。
+- better-auth 表（`user` / `session` / `account` / `verification`）：仍由 `scripts/migrate.mts` 调 `getMigrations(auth.options)` 按当前实际表结构自动补齐差异（同样支持跳版本）；`pnpm db:migrate` 或 Docker 容器启动时执行（`node migrate.mjs`），且 `migrate.mjs && next start` 保证迁移成功前不对外服务。
+- 升级前自动快照：`migrate.mjs` 发现库已有表且迁移落后（或缺少 auth 表）时，先用 SQLite 在线 backup 写 `data/backups/pre-migrate-v<旧>-to-v<新>-<时间戳>.db`，再做迁移；全新空库跳过。
 
 **客户端 IndexedDB（Dexie，本地真值）**：`src/lib/db.ts` 里升 `this.version(n)`：
 

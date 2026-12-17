@@ -1,12 +1,6 @@
-import {
-  index,
-  integer,
-  primaryKey,
-  real,
-  sqliteTable,
-  text,
-  unique,
-} from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export * from "./app-schema";
 
 // better-auth 表（由 better-auth 原生 SQLite 适配器读写；日期列实际存 ISO 字符串）
 export const user = sqliteTable("user", {
@@ -69,49 +63,4 @@ export const verification = sqliteTable(
     updatedAt: text("updatedAt").notNull(),
   },
   (t) => [index("verification_identifier_idx").on(t.identifier)]
-);
-
-// 业务表（local-first 同步中继）
-export const reviews = sqliteTable(
-  "reviews",
-  {
-    userId: text("userId").notNull(),
-    word: text("word").notNull(),
-    ease: real("ease").notNull(),
-    interval: integer("interval").notNull(),
-    due: integer("due").notNull(),
-    reps: integer("reps").notNull(),
-    lapses: integer("lapses").notNull(),
-    last: integer("last").notNull(),
-    device: text("device").notNull().default(""),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.word] }), index("idx_reviews_due").on(t.userId, t.due)]
-);
-
-export const reviewEvents = sqliteTable(
-  "review_events",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    userId: text("userId").notNull(),
-    clientId: text("clientId").notNull(),
-    word: text("word").notNull(),
-    quality: integer("quality").notNull(),
-    mode: text("mode").notNull(),
-    isNew: integer("isNew", { mode: "boolean" }).notNull(),
-    ts: integer("ts").notNull(),
-  },
-  (t) => [unique().on(t.userId, t.clientId), index("idx_events_user_ts").on(t.userId, t.ts)]
-);
-
-export const dailyStats = sqliteTable(
-  "daily_stats",
-  {
-    userId: text("userId").notNull(),
-    date: text("date").notNull(),
-    deviceId: text("deviceId").notNull(),
-    reviewed: integer("reviewed").notNull(),
-    learned: integer("learned").notNull(),
-    updatedAt: integer("updatedAt").notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.date, t.deviceId] })]
 );

@@ -35,6 +35,7 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/migrate.mjs ./migrate.mjs
+COPY --from=builder --chown=node:node /app/drizzle ./drizzle
 COPY --from=builder --chown=node:node /app/scripts/backup.mjs ./scripts/backup.mjs
 COPY --chown=node:node scripts/docker-entrypoint.sh ./docker-entrypoint.sh
 
