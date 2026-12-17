@@ -1,5 +1,5 @@
 /* local-first 离线壳：导航 network-first 回退缓存；静态资源 cache-first；API 不缓存 */
-const VERSION = "oxford-v5";
+const VERSION = "oxford-v6";
 const SHELL = [
   "/",
   "/list",
