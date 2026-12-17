@@ -1,9 +1,11 @@
+import { sql } from "drizzle-orm";
+import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import type { Database } from "better-sqlite3";
 
 export interface Migration {
   version: number;
   name: string;
-  up: (db: Database) => void;
+  up: (db: BetterSQLite3Database) => void;
 }
 
 /**
@@ -19,7 +21,7 @@ export const MIGRATIONS: Migration[] = [
     version: 1,
     name: "baseline: reviews / review_events / daily_stats",
     up(db) {
-      db.exec(`
+      db.run(sql`
         CREATE TABLE IF NOT EXISTS reviews (
           userId TEXT NOT NULL,
           word TEXT NOT NULL,
@@ -31,7 +33,9 @@ export const MIGRATIONS: Migration[] = [
           last INTEGER NOT NULL,
           device TEXT NOT NULL DEFAULT '',
           PRIMARY KEY (userId, word)
-        );
+        )
+      `);
+      db.run(sql`
         CREATE TABLE IF NOT EXISTS review_events (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           userId TEXT NOT NULL,
@@ -42,9 +46,11 @@ export const MIGRATIONS: Migration[] = [
           isNew INTEGER NOT NULL,
           ts INTEGER NOT NULL,
           UNIQUE(userId, clientId)
-        );
-        CREATE INDEX IF NOT EXISTS idx_events_user_ts ON review_events(userId, ts);
-        CREATE INDEX IF NOT EXISTS idx_reviews_due ON reviews(userId, due);
+        )
+      `);
+      db.run(sql`CREATE INDEX IF NOT EXISTS idx_events_user_ts ON review_events(userId, ts)`);
+      db.run(sql`CREATE INDEX IF NOT EXISTS idx_reviews_due ON reviews(userId, due)`);
+      db.run(sql`
         CREATE TABLE IF NOT EXISTS daily_stats (
           userId TEXT NOT NULL,
           date TEXT NOT NULL,
@@ -53,12 +59,12 @@ export const MIGRATIONS: Migration[] = [
           learned INTEGER NOT NULL,
           updatedAt INTEGER NOT NULL,
           PRIMARY KEY (userId, date, deviceId)
-        );
+        )
       `);
       // 旧库（local-first 之前建的 reviews 没有 device 列）：补列并给默认值
-      const cols = db.prepare("PRAGMA table_info(reviews)").all() as { name: string }[];
+      const cols = db.all<{ name: string }>(sql`PRAGMA table_info(reviews)`);
       if (!cols.some((c) => c.name === "device")) {
-        db.exec("ALTER TABLE reviews ADD COLUMN device TEXT NOT NULL DEFAULT ''");
+        db.run(sql`ALTER TABLE reviews ADD COLUMN device TEXT NOT NULL DEFAULT ''`);
       }
     },
   },
@@ -71,18 +77,22 @@ export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
  * 版本号在单一写事务（BEGIN IMMEDIATE）内读取与推进：并发进程会串行等待，
  * 后到者看到已升级的版本后直接跳过；任一迁移失败则整体回滚、版本号不变。
  */
-export function runMigrations(db: Database): number {
+export function runMigrations(sqlite: Database): number {
+  const db = drizzle(sqlite);
   let result = 0;
-  db.transaction(() => {
-    const current = Number(db.pragma("user_version", { simple: true }) ?? 0);
-    const pending = MIGRATIONS.filter((m) => m.version > current).sort(
-      (a, b) => a.version - b.version
-    );
-    for (const m of pending) {
-      m.up(db);
-      db.pragma(`user_version = ${m.version}`);
-    }
-    result = pending.length > 0 ? pending[pending.length - 1].version : current;
-  }).immediate();
+  sqlite
+    .transaction(() => {
+      const row = db.get<{ user_version: number }>(sql`PRAGMA user_version`);
+      const current = Number(row?.user_version ?? 0);
+      const pending = MIGRATIONS.filter((m) => m.version > current).sort(
+        (a, b) => a.version - b.version
+      );
+      for (const m of pending) {
+        m.up(db);
+        db.run(sql.raw(`PRAGMA user_version = ${m.version}`));
+      }
+      result = pending.length > 0 ? pending[pending.length - 1].version : current;
+    })
+    .immediate();
   return result;
 }

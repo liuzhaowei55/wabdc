@@ -1,17 +1,30 @@
 // 自定义表迁移校验：全新库 / 旧库（缺 device 列）/ 幂等 / 多版本顺序
 // 运行: pnpm verify:migrate
 import Database from "better-sqlite3";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { MIGRATIONS, runMigrations } from "../src/lib/migrations";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wabdc-migrate-"));
-const userVersion = (db: Database.Database) => Number(db.pragma("user_version", { simple: true }));
-const tables = (db: Database.Database) =>
-  (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(
-    (r) => r.name
+const userVersion = (sqlite: Database.Database) =>
+  Number(
+    drizzle(sqlite).get<{ user_version: number }>(sql`PRAGMA user_version`)?.user_version ?? 0
   );
+const tables = (sqlite: Database.Database) =>
+  drizzle(sqlite)
+    .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type='table'`)
+    .map((r) => r.name);
+const columns = (sqlite: Database.Database, table: string) =>
+  drizzle(sqlite)
+    .all<{ name: string }>(sql.raw(`PRAGMA table_info(${table})`))
+    .map((c) => c.name);
+const execFixture = (sqlite: Database.Database, statements: string[]) => {
+  const d = drizzle(sqlite);
+  for (const statement of statements) d.run(sql.raw(statement));
+};
 
 let failed = 0;
 function check(name: string, cond: boolean) {
@@ -21,6 +34,24 @@ function check(name: string, cond: boolean) {
     console.error(`✗ ${name}`);
   }
 }
+
+const LEGACY_SCHEMA = [
+  `CREATE TABLE reviews (
+    userId TEXT NOT NULL, word TEXT NOT NULL, ease REAL NOT NULL, interval INTEGER NOT NULL,
+    due INTEGER NOT NULL, reps INTEGER NOT NULL, lapses INTEGER NOT NULL, last INTEGER NOT NULL,
+    PRIMARY KEY (userId, word)
+  )`,
+  `CREATE TABLE review_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, userId TEXT NOT NULL, clientId TEXT NOT NULL,
+    word TEXT NOT NULL, quality INTEGER NOT NULL, mode TEXT NOT NULL, isNew INTEGER NOT NULL, ts INTEGER NOT NULL,
+    UNIQUE(userId, clientId)
+  )`,
+  `CREATE TABLE daily_stats (
+    userId TEXT NOT NULL, date TEXT NOT NULL, deviceId TEXT NOT NULL,
+    reviewed INTEGER NOT NULL, learned INTEGER NOT NULL, updatedAt INTEGER NOT NULL,
+    PRIMARY KEY (userId, date, deviceId)
+  )`,
+];
 
 try {
   // 1. 全新库：baseline 建表 + 版本号写入
@@ -33,10 +64,7 @@ try {
       "全新库三张表齐全（reviews/review_events/daily_stats）",
       ["reviews", "review_events", "daily_stats"].every((n) => t.includes(n))
     );
-    const cols = (db.prepare("PRAGMA table_info(reviews)").all() as { name: string }[]).map(
-      (c) => c.name
-    );
-    check("全新库 reviews 自带 device 列", cols.includes("device"));
+    check("全新库 reviews 自带 device 列", columns(db, "reviews").includes("device"));
     check("全新库 user_version 已记录", userVersion(db) === v);
     db.close();
   }
@@ -44,35 +72,15 @@ try {
   // 2. 旧库：local-first 之前的 reviews 没有 device 列，user_version=0
   {
     const db = new Database(path.join(dir, "legacy.db"));
-    db.exec(`
-      CREATE TABLE reviews (
-        userId TEXT NOT NULL, word TEXT NOT NULL, ease REAL NOT NULL, interval INTEGER NOT NULL,
-        due INTEGER NOT NULL, reps INTEGER NOT NULL, lapses INTEGER NOT NULL, last INTEGER NOT NULL,
-        PRIMARY KEY (userId, word)
-      );
-      CREATE TABLE review_events (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, userId TEXT NOT NULL, clientId TEXT NOT NULL,
-        word TEXT NOT NULL, quality INTEGER NOT NULL, mode TEXT NOT NULL, isNew INTEGER NOT NULL, ts INTEGER NOT NULL,
-        UNIQUE(userId, clientId)
-      );
-      CREATE TABLE daily_stats (
-        userId TEXT NOT NULL, date TEXT NOT NULL, deviceId TEXT NOT NULL,
-        reviewed INTEGER NOT NULL, learned INTEGER NOT NULL, updatedAt INTEGER NOT NULL,
-        PRIMARY KEY (userId, date, deviceId)
-      );
-    `);
-    db.prepare(
-      "INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last) VALUES(?,?,?,?,?,?,?,?)"
-    ).run("u1", "apple", 2.5, 1, 999, 1, 0, 111);
+    execFixture(db, LEGACY_SCHEMA);
+    const d = drizzle(db);
+    d.run(
+      sql`INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last) VALUES('u1','apple',2.5,1,999,1,0,111)`
+    );
     const v = runMigrations(db);
     check("旧库升级到最新版本", v === MIGRATIONS[MIGRATIONS.length - 1].version);
-    const cols = (db.prepare("PRAGMA table_info(reviews)").all() as { name: string }[]).map(
-      (c) => c.name
-    );
-    check("旧库补上 device 列且默认值为空串", cols.includes("device"));
-    const row = db.prepare("SELECT word, device FROM reviews").get() as
-      | { word: string; device: string }
-      | undefined;
+    check("旧库补上 device 列且默认值为空串", columns(db, "reviews").includes("device"));
+    const row = d.get<{ word: string; device: string }>(sql`SELECT word, device FROM reviews`);
     check("旧库已有数据保留（apple → device=''）", row?.word === "apple" && row?.device === "");
     db.close();
   }
@@ -92,9 +100,9 @@ try {
     const next = {
       version: MIGRATIONS[MIGRATIONS.length - 1].version + 1,
       name: "test: temp table",
-      up: (db: Database.Database) => {
+      up: (d: Parameters<(typeof MIGRATIONS)[number]["up"]>[0]) => {
         runs++;
-        db.exec("CREATE TABLE IF NOT EXISTS _tmp_mig_test (id INTEGER PRIMARY KEY)");
+        d.run(sql`CREATE TABLE IF NOT EXISTS _tmp_mig_test (id INTEGER PRIMARY KEY)`);
       },
     };
     MIGRATIONS.push(next);
@@ -115,55 +123,41 @@ try {
   // 5. A→D 跨版本直跳：模拟镜像 A 的旧库，一次补齐 v(N+1..N+3) 三个前后依赖的迁移
   {
     const db = new Database(path.join(dir, "legacy-A.db"));
-    db.exec(`
-      CREATE TABLE reviews (
-        userId TEXT NOT NULL, word TEXT NOT NULL, ease REAL NOT NULL, interval INTEGER NOT NULL,
-        due INTEGER NOT NULL, reps INTEGER NOT NULL, lapses INTEGER NOT NULL, last INTEGER NOT NULL,
-        PRIMARY KEY (userId, word)
-      );
-      CREATE TABLE review_events (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, userId TEXT NOT NULL, clientId TEXT NOT NULL,
-        word TEXT NOT NULL, quality INTEGER NOT NULL, mode TEXT NOT NULL, isNew INTEGER NOT NULL, ts INTEGER NOT NULL,
-        UNIQUE(userId, clientId)
-      );
-      CREATE TABLE daily_stats (
-        userId TEXT NOT NULL, date TEXT NOT NULL, deviceId TEXT NOT NULL,
-        reviewed INTEGER NOT NULL, learned INTEGER NOT NULL, updatedAt INTEGER NOT NULL,
-        PRIMARY KEY (userId, date, deviceId)
-      );
-    `);
-    const ins = db.prepare(
-      "INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last) VALUES(?,?,?,?,?,?,?,?)"
+    execFixture(db, LEGACY_SCHEMA);
+    const d = drizzle(db);
+    d.run(
+      sql`INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last) VALUES('u1','apple',2.5,1,999,1,0,111)`
     );
-    ins.run("u1", "apple", 2.5, 1, 999, 1, 0, 111);
-    ins.run("u1", "book", 2.5, 1, 999, 3, 5, 111);
+    d.run(
+      sql`INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last) VALUES('u1','book',2.5,1,999,3,5,111)`
+    );
     const base = MIGRATIONS[MIGRATIONS.length - 1].version;
     const trace: number[] = [];
     MIGRATIONS.push(
       {
         version: base + 1,
         name: "test: add leech",
-        up: (d) => {
+        up: (tx) => {
           trace.push(base + 1);
-          d.exec("ALTER TABLE reviews ADD COLUMN leech INTEGER NOT NULL DEFAULT 0");
+          tx.run(sql`ALTER TABLE reviews ADD COLUMN leech INTEGER NOT NULL DEFAULT 0`);
         },
       },
       {
         version: base + 2,
         name: "test: backfill leech",
-        up: (d) => {
+        up: (tx) => {
           trace.push(base + 2);
-          d.exec("UPDATE reviews SET leech = 1 WHERE lapses >= 2");
+          tx.run(sql`UPDATE reviews SET leech = 1 WHERE lapses >= 2`);
         },
       },
       {
         version: base + 3,
         name: "test: leech index + summary",
-        up: (d) => {
+        up: (tx) => {
           trace.push(base + 3);
-          d.exec("CREATE INDEX idx_reviews_leech ON reviews(leech)");
-          d.exec(
-            "CREATE TABLE _tmp_leech_summary AS SELECT COUNT(*) AS total FROM reviews WHERE leech = 1"
+          tx.run(sql`CREATE INDEX idx_reviews_leech ON reviews(leech)`);
+          tx.run(
+            sql`CREATE TABLE _tmp_leech_summary AS SELECT COUNT(*) AS total FROM reviews WHERE leech = 1`
           );
         },
       }
@@ -175,22 +169,23 @@ try {
         "A→D：三个迁移按序各执行一次",
         trace.join(",") === `${base + 1},${base + 2},${base + 3}`
       );
-      const rows = db.prepare("SELECT word, leech FROM reviews ORDER BY word").all() as {
-        word: string;
-        leech: number;
-      }[];
+      const rows = d.all<{ word: string; leech: number }>(
+        sql`SELECT word, leech FROM reviews ORDER BY word`
+      );
       check(
         "A→D：依赖前序迁移的结果正确（book leech=1, apple leech=0）",
-        rows.length === 2 && rows[0].word === "apple" && rows[0].leech === 0 && rows[1].leech === 1
+        rows.length === 2 &&
+          rows[0].word === "apple" &&
+          rows[0].leech === 0 &&
+          rows[1].word === "book" &&
+          rows[1].leech === 1
       );
-      const sum = db.prepare("SELECT total FROM _tmp_leech_summary").get() as { total: number };
-      check("A→D：后续迁移能读到前序迁移写入的数据（leech 计数=1）", sum.total === 1);
+      const sum = d.get<{ total: number }>(sql`SELECT total FROM _tmp_leech_summary`);
+      check("A→D：后续迁移能读到前序迁移写入的数据（leech 计数=1）", sum?.total === 1);
       check(
         "A→D：旧数据保留且补齐 device 列",
         (() => {
-          const r = db.prepare("SELECT device FROM reviews WHERE word='apple'").get() as
-            | { device: string }
-            | undefined;
+          const r = d.get<{ device: string }>(sql`SELECT device FROM reviews WHERE word='apple'`);
           return r?.device === "";
         })()
       );
@@ -218,7 +213,7 @@ try {
       {
         version: before + 1,
         name: "test: partial change",
-        up: (d) => d.exec("CREATE TABLE _tmp_should_rollback (id INTEGER PRIMARY KEY)"),
+        up: (tx) => tx.run(sql`CREATE TABLE _tmp_should_rollback (id INTEGER PRIMARY KEY)`),
       },
       {
         version: before + 2,

@@ -3,6 +3,8 @@
 // 2) 自定义表：src/lib/migrations.ts，按 PRAGMA user_version 逐版本补齐（支持 A→D 跨版本直跳）
 // 3) better-auth 表：getMigrations(auth.options) 自动对齐到当前依赖所需结构
 import Database from "better-sqlite3";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -43,12 +45,15 @@ function stamp(d = new Date()) {
 // 升级前自动备份：只有「库已存在、有业务表、版本落后」才做，全新空库跳过
 if (fs.existsSync(dbPath)) {
   const pre = new Database(dbPath);
+  const preDb = drizzle(pre);
   try {
-    const cur = Number(pre.pragma("user_version", { simple: true }) ?? 0);
-    const tables = pre
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-      .all();
-    const authMissing = !tables.some((t) => (t as { name: string }).name === "user");
+    const cur = Number(
+      preDb.get<{ user_version: number }>(sql`PRAGMA user_version`)?.user_version ?? 0
+    );
+    const tables = preDb.all<{ name: string }>(
+      sql`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`
+    );
+    const authMissing = !tables.some((t) => t.name === "user");
     if (tables.length > 0 && (cur < LATEST_VERSION || authMissing)) {
       const backupDir = path.join(dataDir, "backups");
       fs.mkdirSync(backupDir, { recursive: true });
@@ -63,9 +68,9 @@ if (fs.existsSync(dbPath)) {
 
 // 动态导入：确保上面的快照在 server-db 打开连接并自动迁移之前完成
 const { auth } = await import("../src/lib/auth");
-const { sqlite } = await import("../src/lib/server-db");
+const { db, sqlite } = await import("../src/lib/server-db");
 // 幂等兜底：导入 server-db 时已跑过一次自定义表迁移
-sqlite.pragma("busy_timeout = 5000");
+db.run(sql`PRAGMA busy_timeout = 5000`);
 const v = (await import("../src/lib/migrations")).runMigrations(sqlite);
 console.log(`app tables migrated → data/app.db (schema v${v}, latest v${LATEST_VERSION})`);
 

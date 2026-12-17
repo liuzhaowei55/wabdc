@@ -1,5 +1,7 @@
 import { betterAuth } from "better-auth";
-import { sqlite } from "./server-db";
+import { asc } from "drizzle-orm";
+import { user as userTable } from "../db/schema";
+import { db, sqlite } from "./server-db";
 
 const baseOrigin = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const extraOrigins = (process.env.TRUSTED_ORIGINS ?? "")
@@ -45,8 +47,11 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
 export function isAdmin(user: SessionUser): boolean {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   if (adminEmail && user.email.toLowerCase() === adminEmail) return true;
-  const first = sqlite.prepare("SELECT id FROM user ORDER BY createdAt ASC LIMIT 1").get() as
-    | { id: string }
-    | undefined;
+  const first = db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .orderBy(asc(userTable.createdAt))
+    .limit(1)
+    .get();
   return first?.id === user.id;
 }

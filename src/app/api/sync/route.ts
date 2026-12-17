@@ -1,5 +1,7 @@
+import { dailyStats, reviewEvents, reviews } from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
-import { sqlite } from "@/lib/server-db";
+import { db } from "@/lib/server-db";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
@@ -9,23 +11,48 @@ import { NextRequest, NextResponse } from "next/server";
 export async function GET(req: NextRequest) {
   const user = await getSessionUser(req);
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const reviews = sqlite
-    .prepare("SELECT word,ease,interval,due,reps,lapses,last,device FROM reviews WHERE userId=?")
-    .all(user.id);
-  const days = sqlite
-    .prepare("SELECT date,deviceId as device,reviewed,learned FROM daily_stats WHERE userId=?")
-    .all(user.id);
+  const reviewRows = db
+    .select({
+      word: reviews.word,
+      ease: reviews.ease,
+      interval: reviews.interval,
+      due: reviews.due,
+      reps: reviews.reps,
+      lapses: reviews.lapses,
+      last: reviews.last,
+      device: reviews.device,
+    })
+    .from(reviews)
+    .where(eq(reviews.userId, user.id))
+    .all();
+  const days = db
+    .select({
+      date: dailyStats.date,
+      device: dailyStats.deviceId,
+      reviewed: dailyStats.reviewed,
+      learned: dailyStats.learned,
+    })
+    .from(dailyStats)
+    .where(eq(dailyStats.userId, user.id))
+    .all();
   // since：客户端当日起始时间戳，用于补传今日已背列表（跨设备/历史回填）
   const since = Number(req.nextUrl.searchParams.get("since") ?? 0);
   const events =
     since > 0
-      ? sqlite
-          .prepare(
-            "SELECT clientId,word,quality,mode,isNew,ts FROM review_events WHERE userId=? AND ts>=?"
-          )
-          .all(user.id, since)
+      ? db
+          .select({
+            clientId: reviewEvents.clientId,
+            word: reviewEvents.word,
+            quality: reviewEvents.quality,
+            mode: reviewEvents.mode,
+            isNew: reviewEvents.isNew,
+            ts: reviewEvents.ts,
+          })
+          .from(reviewEvents)
+          .where(and(eq(reviewEvents.userId, user.id), gte(reviewEvents.ts, since)))
+          .all()
       : [];
-  return NextResponse.json({ reviews, days, events });
+  return NextResponse.json({ reviews: reviewRows, days, events });
 }
 
 export async function POST(req: NextRequest) {
@@ -41,7 +68,7 @@ export async function POST(req: NextRequest) {
     isNew: boolean;
     ts: number;
   }[] = body.events ?? [];
-  const reviews: {
+  const reviewRows: {
     word: string;
     ease: number;
     interval: number;
@@ -54,45 +81,71 @@ export async function POST(req: NextRequest) {
   const days: { date: string; device: string; reviewed: number; learned: number }[] =
     body.days ?? [];
 
-  const insertEvent = sqlite.prepare(
-    "INSERT OR IGNORE INTO review_events(userId,clientId,word,quality,mode,isNew,ts) VALUES(?,?,?,?,?,?,?)"
-  );
-  const upsertReview = sqlite.prepare(`
-    INSERT INTO reviews(userId,word,ease,interval,due,reps,lapses,last,device)
-    VALUES(?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(userId,word) DO UPDATE SET
-      ease=excluded.ease, interval=excluded.interval, due=excluded.due,
-      reps=excluded.reps, lapses=excluded.lapses, last=excluded.last, device=excluded.device
-    WHERE excluded.last > reviews.last
-       OR (excluded.last = reviews.last AND excluded.device > reviews.device)
-  `);
-  const upsertDay = sqlite.prepare(`
-    INSERT INTO daily_stats(userId,date,deviceId,reviewed,learned,updatedAt)
-    VALUES(?,?,?,?,?,?)
-    ON CONFLICT(userId,date,deviceId) DO UPDATE SET
-      reviewed=max(reviewed,excluded.reviewed),
-      learned=max(learned,excluded.learned),
-      updatedAt=excluded.updatedAt
-  `);
-
   const now = Date.now();
-  sqlite.transaction(() => {
-    for (const e of events)
-      insertEvent.run(user.id, e.clientId, e.word, e.quality, e.mode, e.isNew ? 1 : 0, e.ts);
-    for (const r of reviews)
-      upsertReview.run(
-        user.id,
-        r.word,
-        r.ease,
-        r.interval,
-        r.due,
-        r.reps,
-        r.lapses,
-        r.last,
-        r.device ?? ""
-      );
-    for (const d of days) upsertDay.run(user.id, d.date, d.device, d.reviewed, d.learned, now);
-  })();
+  db.transaction((tx) => {
+    for (const e of events) {
+      tx.insert(reviewEvents)
+        .values({
+          userId: user.id,
+          clientId: e.clientId,
+          word: e.word,
+          quality: e.quality,
+          mode: e.mode,
+          isNew: e.isNew,
+          ts: e.ts,
+        })
+        .onConflictDoNothing({ target: [reviewEvents.userId, reviewEvents.clientId] })
+        .run();
+    }
+    for (const r of reviewRows) {
+      tx.insert(reviews)
+        .values({
+          userId: user.id,
+          word: r.word,
+          ease: r.ease,
+          interval: r.interval,
+          due: r.due,
+          reps: r.reps,
+          lapses: r.lapses,
+          last: r.last,
+          device: r.device ?? "",
+        })
+        .onConflictDoUpdate({
+          target: [reviews.userId, reviews.word],
+          set: {
+            ease: sql`excluded.ease`,
+            interval: sql`excluded.interval`,
+            due: sql`excluded.due`,
+            reps: sql`excluded.reps`,
+            lapses: sql`excluded.lapses`,
+            last: sql`excluded.last`,
+            device: sql`excluded.device`,
+          },
+          setWhere: sql`excluded.last > reviews.last OR (excluded.last = reviews.last AND excluded.device > reviews.device)`,
+        })
+        .run();
+    }
+    for (const d of days) {
+      tx.insert(dailyStats)
+        .values({
+          userId: user.id,
+          date: d.date,
+          deviceId: d.device,
+          reviewed: d.reviewed,
+          learned: d.learned,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [dailyStats.userId, dailyStats.date, dailyStats.deviceId],
+          set: {
+            reviewed: sql`max(reviewed, excluded.reviewed)`,
+            learned: sql`max(learned, excluded.learned)`,
+            updatedAt: now,
+          },
+        })
+        .run();
+    }
+  });
 
   return NextResponse.json({ ok: true });
 }

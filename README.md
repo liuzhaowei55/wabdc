@@ -50,7 +50,7 @@ pnpm install
 cp data/.env.example data/.env   # 首次：填好 BETTER_AUTH_SECRET 等
 pnpm db:migrate                  # 初始化 auth 表（自定义表随服务启动自动建；重复执行安全）
 pnpm dev                         # http://localhost:3000
-pnpm build && pnpm start         # 生产模式（脚本会自动加载 data/.env）
+pnpm build && pnpm start         # 生产模式（服务端运行时自动加载 data/.env）
 pnpm db:backup                   # 运行中也能热备份 → data/backups/app-<时间戳>.db
 ```
 
