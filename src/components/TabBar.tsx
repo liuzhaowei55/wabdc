@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, CalendarCheck, TrendingUp } from "lucide-react";
+import { BookOpen, CalendarCheck, CalendarDays, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const tabs = [
   { href: "/", label: "今日", icon: CalendarCheck },
   { href: "/list", label: "词库", icon: BookOpen },
+  { href: "/calendar", label: "日历", icon: CalendarDays },
   { href: "/stats", label: "统计", icon: TrendingUp },
 ] as const;
 
