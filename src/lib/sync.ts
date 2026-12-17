@@ -1,16 +1,7 @@
 "use client";
 
-import { db, todayKey, type DayLog, type Review } from "./db";
+import { db, todayKey, type DayLog, type GradeEvent, type Review } from "./db";
 import { isNewer } from "./srs";
-
-export interface GradeEvent {
-  clientId: string;
-  word: string;
-  quality: number;
-  mode: string;
-  isNew: boolean;
-  ts: number;
-}
 
 let flushing = false;
 let backoffMs = 0;
@@ -74,14 +65,7 @@ export async function pullAndMerge() {
   const { reviews, days, events } = (await res.json()) as {
     reviews: Review[];
     days: DayLog[];
-    events?: {
-      clientId: string;
-      word: string;
-      quality: number;
-      mode: string;
-      isNew: number;
-      ts: number;
-    }[];
+    events?: GradeEvent[];
   };
   await db.transaction("rw", db.reviews, db.dayLogs, db.studyLog, async () => {
     for (const r of reviews) {

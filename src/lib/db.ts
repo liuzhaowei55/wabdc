@@ -1,4 +1,5 @@
 import { Dexie, type Table } from "dexie";
+import { formatTodayKey } from "./calendar";
 import { getDeviceId } from "./device";
 
 export interface Review {
@@ -24,16 +25,18 @@ export interface Kv {
   value: unknown;
 }
 
+export interface GradeEvent {
+  clientId: string;
+  word: string;
+  quality: number;
+  mode: string;
+  isNew: boolean;
+  ts: number;
+}
+
 export interface OutboxItem {
   id?: number;
-  event: {
-    clientId: string;
-    word: string;
-    quality: number;
-    mode: string;
-    isNew: boolean;
-    ts: number;
-  };
+  event: GradeEvent;
   review: Review;
   day: DayLog;
 }
@@ -139,10 +142,7 @@ class VocabDB extends Dexie {
 export const db = new VocabDB();
 
 export function todayKey(d = new Date()): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return formatTodayKey(d);
 }
 
 export async function getDailyNew(): Promise<number> {

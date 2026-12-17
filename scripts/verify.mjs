@@ -5,6 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const SW_VERSION = fs
+  .readFileSync(path.join(process.cwd(), "public", "sw.js"), "utf8")
+  .match(/const VERSION = "([^"]+)"/)?.[1];
+if (!SW_VERSION) throw new Error("无法读取 public/sw.js 的 VERSION");
 const SHOTS = path.join(process.cwd(), "data", "shots");
 fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -39,10 +43,10 @@ await shot("01-home-guest");
 
 // 2. 等 Service Worker 安装并缓存壳与词库
 await page.evaluate(() => navigator.serviceWorker.ready);
-await page.waitForFunction(async () => {
-  const c = await caches.open("oxford-v1");
+await page.waitForFunction(async (version) => {
+  const c = await caches.open(version);
   return (await c.match("/data/oxford-vocab.json")) != null;
-});
+}, SW_VERSION);
 log("Service Worker 就绪，词库已入缓存");
 
 // 3. 离线冷启动：整页刷新仍可用

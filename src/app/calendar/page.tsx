@@ -8,7 +8,6 @@ import {
   buildMonthCells,
   canGoNext,
   formatDateLabel,
-  formatTodayKey,
   monthSummary,
   shiftMonth,
   type MonthView,
@@ -188,7 +187,7 @@ export default function CalendarPage() {
               {Math.max(0, selectedCount.reviewed - selectedCount.learned)}
             </p>
           )}
-          {selected === formatTodayKey(new Date()) && (
+          {selected === todayKey() && (
             <Link
               href="/today"
               className="mt-4 inline-flex h-9 items-center rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground transition-opacity active:opacity-80"

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
 import { AudioButton } from "@/components/AudioButton";
-import { WordDetail } from "@/components/WordDetail";
+import { WordDetail, WordPhonetics } from "@/components/WordDetail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -203,20 +203,7 @@ export default function LearnPage() {
                   {item.isNew && <Badge variant="outline">新词</Badge>}
                 </div>
                 <p className="text-5xl font-semibold tracking-tight">{card.word}</p>
-                <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">
-                  {card.phonUk && (
-                    <span className="flex items-center gap-1.5">
-                      <AudioButton card={card} accent="uk" />
-                      {card.phonUk}
-                    </span>
-                  )}
-                  {card.phonUs && (
-                    <span className="flex items-center gap-1.5">
-                      <AudioButton card={card} accent="us" />
-                      {card.phonUs}
-                    </span>
-                  )}
-                </div>
+                <WordPhonetics card={card} className="justify-center gap-3" />
               </div>
             ) : (
               <div className="space-y-5">
@@ -255,83 +242,81 @@ export default function LearnPage() {
           )}
         </>
       ) : (
-        <>
-          <div className="flex min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6">
-            <div className="m-auto w-full space-y-6">
-              <div className="flex justify-center">
-                <AudioButton card={card} accent="uk" className="h-11 px-5 text-sm" />
-              </div>
-              <div className="space-y-1 text-center">
-                {card.zh.length > 0 ? (
-                  card.zh.slice(0, 3).map((z, i) => (
-                    <p key={i} className="text-lg leading-relaxed">
-                      {z}
-                    </p>
-                  ))
-                ) : (
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {card.senses[0]?.def ?? "听发音，拼出单词"}
-                  </p>
-                )}
-                <p className="pt-1 text-xs italic text-muted-foreground">
-                  {card.pos.join(", ")} · {card.level.toUpperCase()}
-                </p>
-              </div>
-              {spellResult === null ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    onSpellCheck();
-                  }}
-                  className="space-y-3"
-                >
-                  <Input
-                    ref={inputRef}
-                    value={spell}
-                    onChange={(e) => setSpell(e.target.value)}
-                    placeholder="拼出这个单词"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="h-13 rounded-full px-5 text-center text-lg"
-                  />
-                  <Button
-                    type="submit"
-                    disabled={!spell.trim()}
-                    className="h-13 w-full rounded-full text-base"
-                  >
-                    检查
-                  </Button>
-                </form>
-              ) : (
-                <div className="space-y-4 text-center">
-                  <p
-                    className={cn(
-                      "inline-flex items-center gap-2 text-sm font-medium",
-                      spellResult === "ok" ? "text-foreground" : "text-destructive"
-                    )}
-                  >
-                    {spellResult === "ok" ? (
-                      <>
-                        <Check className="size-4" /> 拼写正确
-                      </>
-                    ) : (
-                      <>
-                        <X className="size-4" /> 正确拼写
-                      </>
-                    )}
-                  </p>
-                  <p className="text-4xl font-semibold tracking-tight">{card.word}</p>
-                  {card.phonUk && <p className="text-sm text-muted-foreground">{card.phonUk}</p>}
-                  <Button className="h-13 w-full rounded-full text-base" onClick={advance}>
-                    下一个
-                  </Button>
-                </div>
-              )}
+        <div className="flex min-h-0 flex-1 overflow-y-auto rounded-3xl border border-border p-6">
+          <div className="m-auto w-full space-y-6">
+            <div className="flex justify-center">
+              <AudioButton card={card} accent="uk" className="h-11 px-5 text-sm" />
             </div>
+            <div className="space-y-1 text-center">
+              {card.zh.length > 0 ? (
+                card.zh.slice(0, 3).map((z, i) => (
+                  <p key={i} className="text-lg leading-relaxed">
+                    {z}
+                  </p>
+                ))
+              ) : (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {card.senses[0]?.def ?? "听发音，拼出单词"}
+                </p>
+              )}
+              <p className="pt-1 text-xs italic text-muted-foreground">
+                {card.pos.join(", ")} · {card.level.toUpperCase()}
+              </p>
+            </div>
+            {spellResult === null ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onSpellCheck();
+                }}
+                className="space-y-3"
+              >
+                <Input
+                  ref={inputRef}
+                  value={spell}
+                  onChange={(e) => setSpell(e.target.value)}
+                  placeholder="拼出这个单词"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-13 rounded-full px-5 text-center text-lg"
+                />
+                <Button
+                  type="submit"
+                  disabled={!spell.trim()}
+                  className="h-13 w-full rounded-full text-base"
+                >
+                  检查
+                </Button>
+              </form>
+            ) : (
+              <div className="space-y-4 text-center">
+                <p
+                  className={cn(
+                    "inline-flex items-center gap-2 text-sm font-medium",
+                    spellResult === "ok" ? "text-foreground" : "text-destructive"
+                  )}
+                >
+                  {spellResult === "ok" ? (
+                    <>
+                      <Check className="size-4" /> 拼写正确
+                    </>
+                  ) : (
+                    <>
+                      <X className="size-4" /> 正确拼写
+                    </>
+                  )}
+                </p>
+                <p className="text-4xl font-semibold tracking-tight">{card.word}</p>
+                {card.phonUk && <p className="text-sm text-muted-foreground">{card.phonUk}</p>}
+                <Button className="h-13 w-full rounded-full text-base" onClick={advance}>
+                  下一个
+                </Button>
+              </div>
+            )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );

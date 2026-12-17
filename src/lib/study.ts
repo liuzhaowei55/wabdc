@@ -76,9 +76,10 @@ export async function gradeWord(
   const next: Review = { ...schedule(prev, word, quality), device };
   await db.reviews.put(next);
 
+  const first = isNew && !prev;
   const day: DayLog = await getTodayLog();
   day.reviewed += 1;
-  if (isNew && !prev) day.learned += 1;
+  if (first) day.learned += 1;
   await db.dayLogs.put(day);
 
   const event = {
@@ -86,18 +87,10 @@ export async function gradeWord(
     word,
     quality,
     mode,
-    isNew: isNew && !prev,
+    isNew: first,
     ts: Date.now(),
   };
-  await db.studyLog.put({
-    clientId: event.clientId,
-    date: todayKey(),
-    word,
-    ts: event.ts,
-    mode,
-    quality,
-    isNew: event.isNew,
-  });
+  await db.studyLog.put({ ...event, date: todayKey() });
   await enqueueGrade(event, next, day);
 }
 

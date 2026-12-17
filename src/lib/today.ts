@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
+import { formatDateLabel, formatTodayKey } from "./calendar";
 import { db, getDailyNew, setDailyNew, todayKey, type StudyLog } from "./db";
 
 /** 今日学习日志（studyLog 事件流），首页与「今日已背」页共用 */
@@ -34,5 +35,5 @@ export function latestPerWord(logs: StudyLog[]): StudyLog[] {
 
 /** 页头日期：12月16日星期三 */
 export function formatTodayLabel(d = new Date()): string {
-  return d.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "long" });
+  return formatDateLabel(formatTodayKey(d));
 }
