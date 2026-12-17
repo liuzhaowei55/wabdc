@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "env": { "browser": true, "es2024": true },
+  "jsPlugins": ["@shadcn/lint"],
   "plugins": ["react", "nextjs", "typescript", "oxc", "import"],
   "categories": {
     "correctness": "error",
@@ -13,5 +14,12 @@
     "no-underscore-dangle": "off",
     "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
   },
-  "ignorePatterns": [".next", "node_modules", "data", "public/data", "next-env.d.ts"]
+  "ignorePatterns": [
+    ".next",
+    "node_modules",
+    "data",
+    "public/data",
+    "src/components/ui/**",
+    "next-env.d.ts"
+  ]
 }

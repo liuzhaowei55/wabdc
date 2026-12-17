@@ -34,6 +34,7 @@
     "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
+    "@shadcn/lint": "^0.2.5",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
