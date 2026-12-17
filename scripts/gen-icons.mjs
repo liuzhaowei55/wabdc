@@ -1,5 +1,5 @@
 // 生成 PWA / favicon 图标：黑底圆角方形 + 白色 W / 书页折线（极简风格）
-// 矢量源文件写入 public/icons/logo.svg，再用 Playwright 渲染为多尺寸 PNG
+// 矢量源文件写入 public/icons/logo.svg，再用 Playwright 渲染为多尺寸 PNG / ICO
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -16,6 +16,28 @@ function logoSvg(rounded) {
   </g>
 </svg>
 `;
+}
+
+function ico(entries) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(entries.length, 4);
+  const dir = Buffer.alloc(entries.length * 16);
+  let offset = 6 + entries.length * 16;
+  entries.forEach(({ size, data }, i) => {
+    const b = i * 16;
+    dir[b] = size >= 256 ? 0 : size;
+    dir[b + 1] = size >= 256 ? 0 : size;
+    dir[b + 2] = 0;
+    dir[b + 3] = 0;
+    dir.writeUInt16LE(1, b + 4);
+    dir.writeUInt16LE(32, b + 6);
+    dir.writeUInt32LE(data.length, b + 8);
+    dir.writeUInt32LE(offset, b + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([header, dir, ...entries.map((e) => e.data)]);
 }
 
 const pub = path.join(process.cwd(), "public");
@@ -41,6 +63,13 @@ for (const [file, size, rounded] of [
 ]) {
   fs.writeFileSync(file, await render(size, rounded));
 }
+
+// 圆角透明背景保证 PNG 为 RGBA（Next 处理 favicon.ico 时要求 RGBA）
+const faviconEntries = [];
+for (const size of [16, 32, 48]) {
+  faviconEntries.push({ size, data: await render(size, true) });
+}
+fs.writeFileSync(path.join(process.cwd(), "src/app/favicon.ico"), ico(faviconEntries));
 
 await browser.close();
 console.log("icons generated");
