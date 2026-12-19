@@ -127,7 +127,9 @@ export default function StatsPage() {
       </section>
 
       <p className="border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground/70">
-        掌握标准：复习间隔 ≥ 21 天。数据保存在本机浏览器（IndexedDB），清除浏览器数据会丢失进度。
+        {
+          "掌握标准：复习间隔 ≥ 21 天。游客进度仅保存在本机浏览器（IndexedDB），清除浏览器数据会丢失；登录并同步后，重新登录可恢复云端进度（未同步的本地记录除外）。"
+        }
       </p>
     </div>
   );
