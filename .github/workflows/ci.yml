@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,16 +22,34 @@ jobs:
       BETTER_AUTH_SECRET: "0000000000000000000000000000000000000000000000000000000000000000"
       BETTER_AUTH_URL: "http://localhost:3000"
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
+
       # pnpm/setup 读取 packageManager(pnpm 12.30.1) 与 devEngines.runtime(Node 26)，
       # 自动安装 pnpm + Node，并按 require-lockfile 执行 pnpm install --frozen-lockfile
-      - uses: pnpm/setup@v3
+      - name: Setup pnpm and Node.js
+        uses: pnpm/setup@v3
         with:
           cache: true
           save-cache: ${{ github.event_name == 'push' }}
           require-lockfile: true
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm lint
-      - run: pnpm fmt:check
-      - run: pnpm verify:migrate
-      - run: pnpm build
+
+      - name: Check generated vocab files
+        run: |
+          pnpm vocab:split
+          git diff --exit-code -- public/data/oxford-vocab-index.json public/data/vocab
+
+      - name: Type check
+        run: pnpm exec tsc --noEmit
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm fmt:check
+
+      - name: Verify migrations
+        run: pnpm verify:migrate
+
+      - name: Build
+        run: pnpm build
