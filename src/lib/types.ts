@@ -17,6 +17,14 @@ export interface Card {
   zh: string[];
 }
 
+export interface CardSummary {
+  word: string;
+  level: string;
+  list: "3000" | "5000";
+  phonUk?: string;
+  zh: string[];
+}
+
 export interface VocabData {
   meta: {
     source: string;
@@ -26,6 +34,11 @@ export interface VocabData {
     detailFailed: number;
   };
   cards: Card[];
+}
+
+export interface VocabIndex {
+  meta: VocabData["meta"];
+  cards: CardSummary[];
 }
 
 export const LEVELS = ["a1", "a2", "b1", "b2", "c1"] as const;

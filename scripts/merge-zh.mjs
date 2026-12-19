@@ -4,6 +4,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { splitVocab } from "./split-vocab.mjs";
 
 const ROOT = process.cwd();
 const dbPath = path.join(ROOT, "data", "ecdict-sqlite", "stardict.db");
@@ -41,3 +42,4 @@ db.close();
 console.log(
   `zh merged: ${hit}/${data.cards.length}, size ${(fs.statSync(jsonPath).size / 1048576).toFixed(1)}MB`
 );
+splitVocab(ROOT);

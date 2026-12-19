@@ -4,6 +4,140 @@ import { db } from "@/lib/server-db";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const MAX_EVENTS = 1000;
+const MAX_REVIEWS = 10000;
+const MAX_DAYS = 5000;
+const MAX_TEXT = 128;
+const MAX_COUNT = 1_000_000;
+
+interface SyncEvent {
+  clientId: string;
+  word: string;
+  quality: number;
+  mode: string;
+  isNew: boolean;
+  ts: number;
+}
+
+interface SyncReview {
+  word: string;
+  ease: number;
+  interval: number;
+  due: number;
+  reps: number;
+  lapses: number;
+  last: number;
+  device: string;
+}
+
+interface SyncDay {
+  date: string;
+  device: string;
+  reviewed: number;
+  learned: number;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function isText(v: unknown, max = MAX_TEXT): v is string {
+  return typeof v === "string" && v.trim().length > 0 && v.length <= max;
+}
+
+function isSafeInt(v: unknown, min: number, max: number): v is number {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+
+function parseEvent(v: unknown): SyncEvent | null {
+  if (!isRecord(v)) return null;
+  const { clientId, word, quality, mode, isNew, ts } = v;
+  if (
+    !isText(clientId) ||
+    !isText(word) ||
+    !isSafeInt(quality, 1, 5) ||
+    !isText(mode, 32) ||
+    typeof isNew !== "boolean" ||
+    !isSafeInt(ts, 0, Number.MAX_SAFE_INTEGER)
+  ) {
+    return null;
+  }
+  return { clientId, word, quality, mode, isNew, ts };
+}
+
+function parseReview(v: unknown): SyncReview | null {
+  if (!isRecord(v)) return null;
+  const { word, ease, interval, due, reps, lapses, last, device } = v;
+  const deviceText = device === undefined ? "" : device;
+  if (
+    !isText(word) ||
+    typeof ease !== "number" ||
+    !Number.isFinite(ease) ||
+    ease < 0 ||
+    ease > 100 ||
+    !isSafeInt(interval, 0, 365000) ||
+    !isSafeInt(due, 0, Number.MAX_SAFE_INTEGER) ||
+    !isSafeInt(reps, 0, MAX_COUNT) ||
+    !isSafeInt(lapses, 0, MAX_COUNT) ||
+    !isSafeInt(last, 0, Number.MAX_SAFE_INTEGER) ||
+    typeof deviceText !== "string" ||
+    deviceText.length > MAX_TEXT
+  ) {
+    return null;
+  }
+  return { word, ease, interval, due, reps, lapses, last, device: deviceText };
+}
+
+function parseDay(v: unknown): SyncDay | null {
+  if (!isRecord(v)) return null;
+  const { date, device, reviewed, learned } = v;
+  if (
+    !isText(date, 10) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !isText(device) ||
+    !isSafeInt(reviewed, 0, MAX_COUNT) ||
+    !isSafeInt(learned, 0, MAX_COUNT)
+  ) {
+    return null;
+  }
+  return { date, device, reviewed, learned };
+}
+
+function badRequest(message: string) {
+  return NextResponse.json({ error: message }, { status: 400 });
+}
+
+type BodyResult = { ok: true; text: string } | { ok: false; status: 400 | 413; error: string };
+
+async function readLimitedBody(req: NextRequest, maxBytes: number): Promise<BodyResult> {
+  if (!req.body) return { ok: true, text: "" };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { ok: false, status: 413, error: "payload too large" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, status: 400, error: "failed to read body" };
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder().decode(merged) };
+}
+
 /**
  * local-first 同步中继：服务端不是权威源，
  * 与客户端使用同一条 LWW 收敛规则（last 新者胜，同时间戳比 deviceId）。
@@ -59,27 +193,46 @@ export async function POST(req: NextRequest) {
   const user = await getSessionUser(req);
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const body = await req.json();
-  const events: {
-    clientId: string;
-    word: string;
-    quality: number;
-    mode: string;
-    isNew: boolean;
-    ts: number;
-  }[] = body.events ?? [];
-  const reviewRows: {
-    word: string;
-    ease: number;
-    interval: number;
-    due: number;
-    reps: number;
-    lapses: number;
-    last: number;
-    device?: string;
-  }[] = body.reviews ?? [];
-  const days: { date: string; device: string; reviewed: number; learned: number }[] =
-    body.days ?? [];
+  const bodyResult = await readLimitedBody(req, MAX_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return NextResponse.json({ error: bodyResult.error }, { status: bodyResult.status });
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(bodyResult.text);
+  } catch {
+    return badRequest("invalid json");
+  }
+  if (!isRecord(parsed)) return badRequest("invalid body");
+
+  const rawEvents = parsed.events === undefined ? [] : parsed.events;
+  const rawReviews = parsed.reviews === undefined ? [] : parsed.reviews;
+  const rawDays = parsed.days === undefined ? [] : parsed.days;
+  if (!Array.isArray(rawEvents) || !Array.isArray(rawReviews) || !Array.isArray(rawDays)) {
+    return badRequest("events, reviews and days must be arrays");
+  }
+  if (rawEvents.length > MAX_EVENTS) return badRequest(`events exceeds limit (${MAX_EVENTS})`);
+  if (rawReviews.length > MAX_REVIEWS) return badRequest(`reviews exceeds limit (${MAX_REVIEWS})`);
+  if (rawDays.length > MAX_DAYS) return badRequest(`days exceeds limit (${MAX_DAYS})`);
+
+  const events: SyncEvent[] = [];
+  for (let i = 0; i < rawEvents.length; i++) {
+    const event = parseEvent(rawEvents[i]);
+    if (!event) return badRequest(`invalid events[${i}]`);
+    events.push(event);
+  }
+  const reviewRows: SyncReview[] = [];
+  for (let i = 0; i < rawReviews.length; i++) {
+    const review = parseReview(rawReviews[i]);
+    if (!review) return badRequest(`invalid reviews[${i}]`);
+    reviewRows.push(review);
+  }
+  const days: SyncDay[] = [];
+  for (let i = 0; i < rawDays.length; i++) {
+    const day = parseDay(rawDays[i]);
+    if (!day) return badRequest(`invalid days[${i}]`);
+    days.push(day);
+  }
 
   const now = Date.now();
   db.transaction((tx) => {
@@ -108,7 +261,7 @@ export async function POST(req: NextRequest) {
           reps: r.reps,
           lapses: r.lapses,
           last: r.last,
-          device: r.device ?? "",
+          device: r.device,
         })
         .onConflictDoUpdate({
           target: [reviews.userId, reviews.word],

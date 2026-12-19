@@ -11,10 +11,10 @@ import {
 import { getDeviceId } from "./device";
 import { schedule } from "./srs";
 import { enqueueGrade } from "./sync";
-import { levelRank, type Card } from "./types";
+import { levelRank, type CardSummary } from "./types";
 
-export interface QueueItem {
-  card: Card;
+export interface QueueItem<T extends CardSummary = CardSummary> {
+  card: T;
   review?: Review;
   isNew: boolean;
 }
@@ -31,11 +31,11 @@ export function countTodayNew(logs: StudyLog[]): number {
 }
 
 /** 组装今日学习队列：到期复习 + 每日新词（新词配额跨设备合计） */
-export async function buildQueue(
-  cards: Card[],
+export async function buildQueue<T extends CardSummary>(
+  cards: T[],
   dailyNew: number,
   now = Date.now()
-): Promise<QueueItem[]> {
+): Promise<QueueItem<T>[]> {
   const reviews = await db.reviews.toArray();
   const reviewMap = new Map(reviews.map((r) => [r.word, r]));
   const due = reviews.filter((r) => r.due <= now).sort((a, b) => a.due - b.due);
@@ -50,7 +50,7 @@ export async function buildQueue(
     .slice(0, remainNew);
 
   const byWord = new Map(cards.map((c) => [c.word, c]));
-  const queue: QueueItem[] = [];
+  const queue: QueueItem<T>[] = [];
   for (const r of due) {
     const card = byWord.get(r.word);
     if (card) queue.push({ card, review: r, isNew: false });

@@ -7,6 +7,7 @@
  * 运行: pnpm tsx scripts/fetch-oxford.ts
  */
 import * as cheerio from "cheerio";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -309,6 +310,10 @@ async function main() {
   console.log(
     `saved ${outPath}: ${cards.length} words, zh coverage ${zhHit}, size ${(fs.statSync(outPath).size / 1024 / 1024).toFixed(1)}MB`
   );
+  const split = spawnSync(process.execPath, [path.join(ROOT, "scripts", "split-vocab.mjs")], {
+    stdio: "inherit",
+  });
+  if (split.status !== 0) throw new Error("vocab split failed");
 }
 
 main().catch((err) => {

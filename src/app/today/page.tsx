@@ -5,23 +5,27 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { WordDetailDialog } from "@/components/WordDetailDialog";
 import { groupProgress } from "@/lib/study";
+import type { Card } from "@/lib/types";
 import { formatTodayLabel, latestPerWord, useDailyNew, useTodayLogs } from "@/lib/today";
 import { useMounted } from "@/lib/useMounted";
 import { useVocab } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
 
 export default function TodayPage() {
-  const { loading, byWord } = useVocab();
+  const { loading, loadCard } = useVocab();
   const mounted = useMounted();
   const [dailyNew] = useDailyNew();
-  const [detailWord, setDetailWord] = useState<string | null>(null);
+  const [detailCard, setDetailCard] = useState<Card | null>(null);
 
   const logs = useTodayLogs();
   const words = useMemo(() => latestPerWord(logs ?? []), [logs]);
 
   const newCount = words.filter((w) => w.isNew).length;
   const { group, done } = groupProgress(newCount, dailyNew);
-  const detailCard = detailWord ? byWord.get(detailWord) : undefined;
+  const openDetail = async (word: string) => {
+    const card = await loadCard(word);
+    if (card) setDetailCard(card);
+  };
 
   const dateLabel = mounted ? formatTodayLabel() : "";
 
@@ -60,7 +64,7 @@ export default function TodayPage() {
             <li key={l.word}>
               <button
                 type="button"
-                onClick={() => setDetailWord(l.word)}
+                onClick={() => void openDetail(l.word)}
                 className="flex w-full items-center justify-between px-5 py-3 text-left transition-colors active:bg-muted"
               >
                 <span className="flex items-center gap-2">
@@ -102,7 +106,7 @@ export default function TodayPage() {
 
       {loading && <p className="text-xs text-muted-foreground/70">词库加载中…</p>}
 
-      <WordDetailDialog card={detailCard ?? null} onClose={() => setDetailWord(null)} />
+      <WordDetailDialog card={detailCard} onClose={() => setDetailCard(null)} />
     </div>
   );
 }

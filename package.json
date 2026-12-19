@@ -14,6 +14,7 @@
     "verify": "node scripts/verify.mjs",
     "db:backup": "node scripts/backup.mjs",
     "verify:migrate": "node --import tsx scripts/verify-migrations.mts",
+    "vocab:split": "node scripts/split-vocab.mjs",
     "docker:push": "node scripts/docker-push.mjs"
   },
   "dependencies": {
@@ -62,11 +63,5 @@
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@12.30.1",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "better-sqlite3",
-      "esbuild"
-    ]
-  }
+  "packageManager": "pnpm@12.30.1"
 }

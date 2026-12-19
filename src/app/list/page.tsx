@@ -21,11 +21,16 @@ function reviewStateLabel(r: Review | undefined): string {
 }
 
 export default function ListPage() {
-  const { cards, loading } = useVocab();
+  const { cards, loading, loadCard } = useVocab();
   const [q, setQ] = useState("");
   const [level, setLevel] = useState<string>("all");
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<Card | null>(null);
+
+  const openDetail = async (word: string) => {
+    const card = await loadCard(word);
+    if (card) setSelected(card);
+  };
 
   const reviews = useLiveQuery(() => db.reviews.toArray(), [], []);
   const reviewMap = useMemo(() => new Map(reviews.map((r) => [r.word, r])), [reviews]);
@@ -95,7 +100,7 @@ export default function ListPage() {
             <button
               key={c.word}
               type="button"
-              onClick={() => setSelected(c)}
+              onClick={() => void openDetail(c.word)}
               className="flex w-full items-center gap-3 border-b border-border py-3.5 text-left"
             >
               <div className="min-w-0 flex-1">
@@ -104,7 +109,7 @@ export default function ListPage() {
                   <span className="truncate text-xs text-muted-foreground">{c.phonUk}</span>
                 </div>
                 <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                  {c.zh[0] ?? c.senses[0]?.def ?? ""}
+                  {c.zh[0] ?? "暂无中文释义"}
                 </p>
               </div>
               {r && (

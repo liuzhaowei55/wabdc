@@ -5,7 +5,7 @@
 
 FROM node:26-trixie-slim AS base
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm install -g pnpm@12.29.0
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 
 # 全量依赖：仅用于构建（含 devDependencies）

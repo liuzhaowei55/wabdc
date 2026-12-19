@@ -126,7 +126,7 @@ export default function AuthPage() {
           先不登录，本地使用
         </Link>
         <p className="text-xs leading-relaxed text-muted-foreground/70">
-          离线也能背单词，进度存本机；登录后自动同步。首个注册账号即管理员。
+          离线也能背单词，进度存本机；登录后自动同步。未配置管理员邮箱时，首个注册账号即管理员。
         </p>
       </div>
     </div>

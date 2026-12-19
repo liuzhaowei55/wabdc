@@ -12,14 +12,16 @@ import { Progress } from "@/components/ui/progress";
 import { playWord } from "@/lib/audio";
 import { getDailyNew } from "@/lib/db";
 import { buildQueue, gradeWord, type QueueItem } from "@/lib/study";
+import type { Card } from "@/lib/types";
 import { useVocab } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
 
 type Mode = "flash" | "spell";
 
 export default function LearnPage() {
-  const { cards, loading, byWord } = useVocab();
-  const [items, setItems] = useState<QueueItem[] | null>(null);
+  const { cards, loading, loadCards } = useVocab();
+  const [items, setItems] = useState<QueueItem<Card>[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [mode, setMode] = useState<Mode>("flash");
@@ -31,21 +33,40 @@ export default function LearnPage() {
 
   useEffect(() => {
     if (loading || items !== null) return;
-    getDailyNew()
-      .then((n) => buildQueue(cards, n))
-      .then(setItems);
-  }, [loading, cards, items]);
+    let alive = true;
+    void (async () => {
+      try {
+        const n = await getDailyNew();
+        const queue = await buildQueue(cards, n);
+        if (!queue.length) {
+          if (alive) setItems([]);
+          return;
+        }
+        const details = await loadCards(queue.map((q) => q.card.word));
+        const full: QueueItem<Card>[] = [];
+        for (const q of queue) {
+          const card = details.get(q.card.word);
+          if (!card) throw new Error(`missing detail: ${q.card.word}`);
+          full.push({ ...q, card });
+        }
+        if (alive) setItems(full);
+      } catch (e) {
+        if (alive) setLoadError(String(e));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [loading, cards, items, loadCards]);
 
   const item = items?.[idx];
-  const currentWord = item?.card.word;
 
   // 拼写模式：换词或切入拼写时自动发音并聚焦输入框
   useEffect(() => {
-    if (mode !== "spell" || !currentWord) return;
-    const c = byWord.get(currentWord);
-    if (c) playWord(c, "uk");
+    if (mode !== "spell" || !item) return;
+    playWord(item.card, "uk");
     inputRef.current?.focus();
-  }, [currentWord, mode, byWord]);
+  }, [mode, item]);
 
   const advance = useCallback(() => {
     setIdx((i) => i + 1);
@@ -85,6 +106,20 @@ export default function LearnPage() {
     setSpellResult(ok ? "ok" : "bad");
     await applyGrade(ok ? 5 : 1);
   };
+
+  if (loadError) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-6 text-center">
+        <p className="text-sm text-muted-foreground">词库详情加载失败，请检查网络后重试。</p>
+        <Link
+          href="/"
+          className="flex h-12 items-center rounded-full border border-border px-8 text-sm font-medium"
+        >
+          返回首页
+        </Link>
+      </div>
+    );
+  }
 
   if (loading || items === null) {
     return (

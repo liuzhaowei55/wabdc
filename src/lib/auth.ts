@@ -43,10 +43,10 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
   return (session?.user as SessionUser | undefined) ?? null;
 }
 
-/** 管理员：.env 指定邮箱，或首个注册用户 */
+/** 管理员：配置 ADMIN_EMAIL 时仅该邮箱；未配置时回退为首个注册用户 */
 export function isAdmin(user: SessionUser): boolean {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (adminEmail && user.email.toLowerCase() === adminEmail) return true;
+  if (adminEmail) return user.email.toLowerCase() === adminEmail;
   const first = db
     .select({ id: userTable.id })
     .from(userTable)

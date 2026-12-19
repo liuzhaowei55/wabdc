@@ -1,5 +1,10 @@
-/* local-first 离线壳：导航 network-first 回退缓存；静态资源 cache-first；API 不缓存 */
-const VERSION = "oxford-v7";
+import pkg from "../../../package.json";
+
+// Service Worker 缓存版本随 package.json 版本号自动更新，每次发布升版本时会自动清理旧缓存。
+const VERSION = `oxford-${pkg.version}`;
+
+const sw = `/* local-first 离线壳：导航 network-first 回退缓存；静态资源 cache-first；API 不缓存 */
+const VERSION = ${JSON.stringify(VERSION)};
 const SHELL = [
   "/",
   "/list",
@@ -8,7 +13,12 @@ const SHELL = [
   "/calendar",
   "/learn",
   "/auth",
-  "/data/oxford-vocab.json",
+  "/data/oxford-vocab-index.json",
+  "/data/vocab/a1.json",
+  "/data/vocab/a2.json",
+  "/data/vocab/b1.json",
+  "/data/vocab/b2.json",
+  "/data/vocab/c1.json",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -88,3 +98,13 @@ self.addEventListener("fetch", (e) => {
     )
   );
 });
+`;
+
+export function GET() {
+  return new Response(sw, {
+    headers: {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+    },
+  });
+}

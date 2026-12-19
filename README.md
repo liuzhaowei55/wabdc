@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **账号**：邮箱密码注册/登录（better-auth），30 天会话；首个注册用户即管理员（或 .env 指定 `ADMIN_EMAIL`）；**登录可选**——游客可完整离线学习
+- **账号**：邮箱密码注册/登录（better-auth），30 天会话；配置 `ADMIN_EMAIL` 时仅该邮箱为管理员，未配置时首个注册用户为管理员；**登录可选**——游客可完整离线学习
 - **local-first**：IndexedDB 是本机真值，UI 永不等待网络；服务端仅为同步中继 + 统计汇聚。冲突按统一 LWW 规则收敛（last 新者胜，同时间戳比 deviceId）；review_events 追加幂等；每日统计按设备计数跨设备求和
 - **离线**：Service Worker 离线壳 + 词库缓存，冷启动离线可用；打分入 outbox，联网自动补传（指数退避）；游客数据首登自动归属账号
 - **今日任务**：到期复习 + 每日新词（5–50 可调），连续打卡统计
@@ -25,7 +25,7 @@
 
 ## 配置与数据目录
 
-所有本地可变的文件都集中在 `data/`，**整个目录拷走即备份、即迁移**：
+所有本地可变的文件都集中在 `data/`。**备份/迁移只需带上运行时数据（`.env`、`app.db`、`backups/`、`logs/`）**；抓词缓存体积大且可重新生成，不需要备份：
 
 | 路径                                    | 内容                                                                        |
 | --------------------------------------- | --------------------------------------------------------------------------- |
@@ -33,7 +33,7 @@
 | `data/app.db`（+ `-wal`/`-shm`）        | SQLite 数据库（账号 + 学习进度 + 统计）                                     |
 | `data/backups/`                         | `pnpm db:backup` 生成的数据库快照                                           |
 | `data/logs/`                            | 运行日志                                                                    |
-| `data/cache/`、`data/ecdict-sqlite/` 等 | 仅数据抓取脚本用到的缓存/源词典，运行时不依赖                               |
+| `data/cache/`、`data/ecdict-sqlite/` 等 | 仅数据抓取脚本用到的可重建缓存/源词典（约 1GB），运行时不依赖，无需备份     |
 
 ```
 # data/.env
@@ -72,7 +72,7 @@ docker compose stop app
 cp data/backups/app-<时间戳>.db data/app.db && rm -f data/app.db-wal data/app.db-shm
 docker compose start app
 
-# 迁移到另一台机器：带上整个 data/（含 .env、app.db、backups）和 docker-compose.yml / 代码，执行
+# 迁移到另一台机器：带上运行时 data/（.env、app.db、backups、logs）、docker-compose.yml / 代码，执行
 docker compose up -d --build   # 或把已构建镜像 docker save wabdc:latest | gzip > wabdc.tar.gz 传过去 docker load
 ```
 
@@ -104,7 +104,7 @@ docker compose up -d --build   # 或把已构建镜像 docker save wabdc:latest 
 **客户端 IndexedDB（Dexie，本地真值）**：`src/lib/db.ts` 里升 `this.version(n)`：
 
 - 新增表/索引直接加；**不能改已有表的主键**（会抛 `UpgradeError` 并关库），需删旧表 + 建新表 + 在 `.upgrade(tx)` 里拷贝（参考 v3/v5 的 `days → dayLogs`）。
-- 数据回填写在 `.upgrade()`，容错给默认值；改前端资源时同步升 `public/sw.js` 的 `VERSION`。
+- 数据回填写在 `.upgrade()`，容错给默认值；Service Worker 缓存版本取自 `package.json` 的 `version`，发布升版本号时会自动清旧缓存。
 - `/api/sync` 协议保持向后兼容（新字段可选、给默认值），兼容长期不更新的旧客户端；`scripts/verify.mjs` 含旧库升级用例。
 
 **升级流程（任意旧镜像 → 最新镜像，无需中间版本/人工步骤）**：停旧镜像 → 用同一个 `data/` 卷启动新镜像（启动日志自动完成 `pre-migrate backup`、自定义表逐版本迁移、better-auth 表对齐）→ 看 `docker logs` 确认版本行 → 出问题用旧镜像 + 自动快照恢复 `data/app.db`（同时删除 `data/app.db-wal`、`data/app.db-shm`）。镜像建议打版本 tag 便于回滚；也可在升级前额外执行 `pnpm db:backup` 手动留档。
@@ -143,14 +143,19 @@ node scripts/merge-zh.mjs
 node scripts/gen-icons.mjs
 ```
 
-产物：`public/data/oxford-vocab.json`（约 3MB，运行时唯一数据依赖）。
+产物：`public/data/oxford-vocab.json`（完整词库源文件）；抓词/合并脚本会自动生成 `public/data/oxford-vocab-index.json`（首屏、统计、列表、搜索使用的轻量索引）和 `public/data/vocab/<level>.json`（按 CEFR 级别拆分的词条详情，闪卡与详情按需加载并由 Service Worker 预缓存）。手动重建可执行 `pnpm vocab:split`。
 
 ## 验证
 
 ```bash
+pnpm exec tsc --noEmit && pnpm lint && pnpm fmt:check
+pnpm verify:migrate
+pnpm build
 pnpm start &
 node scripts/verify.mjs   # Playwright iPhone 视口跑核心流程，截图存 data/shots/
 ```
+
+GitHub Actions 会在 push / PR 时自动执行前四项检查（`.github/workflows/ci.yml`）。
 
 ## 技术栈
 
